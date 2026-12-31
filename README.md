@@ -1,13 +1,15 @@
 <p align="center"><img src="assets/logo.svg" width="112" alt="Auto Maintain Bench logo"></p>
 <h1 align="center">Auto Maintain Bench</h1>
-<p align="center"><strong>A deterministic proving ground for tiny local models that repair Linux hosts through a single bash tool.</strong></p>
+<p align="center"><strong>A working ops-agent harness for tiny local models — and the deterministic benchmark that measures it.</strong></p>
 <p align="center">172 sandboxed maintenance scenarios. One command per turn. No LLM judge.</p>
 <p align="center"><a href="README.zh-CN.md">简体中文</a> · <a href="LICENSE">GPL-3.0</a> · Python 3.10+</p>
 
-> **Status: closed research milestone (2026-09-29).** The harness and scenario
-> corpus reached a usable research state. No further development is planned;
-> future work may continue in [Help Agent](https://github.com/ZisIsNotZis/helpagent),
-> which may supersede this benchmark.
+> **Status.** The 2026-09-29 close-out applied to a stage milestone (prompt and
+> corpus iteration reached a usable research state); the project itself
+> continues, with the focus on making the maintenance agent stronger. The
+> public `main` branch is the public line; further scoring and test work lives
+> on a separate, not-yet-merged line, so scoring details may differ.
+> Details: [docs/project-status.md](docs/project-status.md).
 
 ## 🚀 Quick start
 
@@ -20,7 +22,7 @@ python3 benchmark/run.py --model /path/to/model.gguf \
   --scenario CPU-001 --output /tmp/auto-maintain-cpu.json
 ```
 
-The local runner starts `llama-server` and uses `local-os/default:latest` for the Docker sandbox. For an existing server:
+The local runner starts `llama-server` and executes sandbox commands in Docker; the sandbox image is machine-local and not part of the repository (see Caveats). For an existing server:
 
 ```bash
 python3 benchmark/run.py --model local-model \
@@ -48,6 +50,8 @@ python3 benchmark/run.py --model ./model.gguf --concurrency 4 \
 ### Why this benchmark
 
 Small models are rarely tested on whether they can safely repair an operational problem. This project asks a concrete question: *can a small local model diagnose the host, make the smallest safe change, verify it, and stop—or escalate when it should?*
+
+The benchmark exists to serve the agent, not replace it: the goal is real maintenance capability, and the corpus is the measuring instrument.
 
 - **Reproducible:** fixed telemetry, prompts, seed, checks, and scenario state.
 - **Observable:** every point comes from a check, not an opinion.
@@ -108,7 +112,7 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_COND
 - A production-loop proof of concept with periodic telemetry and `MEMORY.md` continuity.
 - Recorded comparisons for 0.8B, 2B, 4B, and 9B models in [BENCHMARKS.md](BENCHMARKS.md).
 
-### Planned (not scheduled — the project is closed)
+### Planned (not scheduled)
 
 - Add high-value edge cases while keeping scenario and scoring contracts stable.
 - Improve local-model and existing-server adapters.
@@ -123,6 +127,7 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_COND
 - A successful score does not prove safety on an unmodeled host.
 - Full runs can take **15–30 minutes** at concurrency 4 and require substantial resources.
 - Model files are machine-local and are not portable repository assets.
+- The Docker sandbox image is machine-local and no Dockerfile is included; provide a compatible image before running.
 - `scripts/` contains workstation-specific model paths; adapt them before use.
 - Benchmark labels such as `v12` identify optimization passes, not compatibility guarantees. Keep model, prompt, runtime, and commit metadata with every result.
 

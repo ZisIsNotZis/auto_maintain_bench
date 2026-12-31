@@ -4,7 +4,32 @@ This file gives coding agents (Claude Code, Codex, and similar) the guidance the
 
 ## Project Overview
 
-**auto_maintain_bench** is a deterministic benchmark and production-loop POC for edge-side tiny-LM host maintenance. It evaluates small language models (target: ~0.8B params) on autonomous Linux host maintenance via bash tool calls. The project has 172 production-realistic scenarios across 18 categories.
+**auto_maintain_bench** pursues two goals that serve each other:
+
+1. **A working ops-agent harness for real Linux host maintenance.** A runtime in
+   which a small language model (~0.8B params) receives a telemetry snapshot and
+   repairs the host through a single bash tool call. The same harness runs both
+   inside the Docker sandbox and as a host-side daemon (`harness/maintain.py`,
+   `harness/maintenance_daemon.py`).
+2. **A deterministic benchmark that measures that agent.** 172
+   production-realistic scenarios across 18 categories, scored by observable
+   effects only.
+
+The benchmark is a measuring instrument, not the product: a good score never
+stands in for real maintenance capability. Harness improvements and benchmark
+measurements feed each other — improve the agent, measure the effect, feed
+failures back into the harness.
+
+## Project Status (stage, not definition)
+
+- The **2026-09-29 close-out closed a stage milestone** (prompt and corpus
+  iteration had reached a usable research state), not the project itself.
+  Polishing the agent's operational capability continues.
+- The public `main` branch is the public line (~2.6k lines of harness code,
+  172 scenarios). A separate local line with further scoring and test work
+  (e.g., a 0.18 safety cap instead of 0.25, a much larger test suite) has
+  **not been merged**. Scoring/test details can therefore differ between the
+  two lines; treat the values in this file as the public-`main` baseline.
 
 ## Architecture (3 Layers)
 

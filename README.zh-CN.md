@@ -1,10 +1,10 @@
 <p align="center"><img src="assets/logo.svg" width="112" alt="Auto Maintain Bench 标志"></p>
 <h1 align="center">Auto Maintain Bench</h1>
-<p align="center"><strong>用一套确定性测试，检验小型本地模型能否只靠一个 bash 工具修好 Linux 主机。</strong></p>
+<p align="center"><strong>一个面向真实 Linux 运维的 Agent Harness，外加一套检验它的确定性基准。</strong></p>
 <p align="center">172 个沙箱维护场景。每轮一个命令。不让另一个模型当裁判。</p>
 <p align="center"><a href="README.md">English</a> · <a href="LICENSE">GPL-3.0</a> · Python 3.10+</p>
 
-> **状态：研究里程碑已收口（2026-09-29）。** harness 和场景库已达到可用的研究状态，不再继续开发；未来可能转入 [Help Agent](https://github.com/ZisIsNotZis/helpagent)，后者可能取代本基准。
+> **状态：**2026-09-29 的收口针对的是阶段性里程碑（提示词与场景库迭代达到可用研究状态）；项目本身仍在继续，重点是继续打磨这个运维 Agent。公开的 `main` 分支是公开线；另有未合并的本地线在评分与测试上有更多工作，评分细节可能不同。详见 [docs/project-status.md](docs/project-status.md)。
 
 ## 🚀 快速开始
 
@@ -17,7 +17,7 @@ python3 benchmark/run.py --model /path/to/model.gguf \
   --scenario CPU-001 --output /tmp/auto-maintain-cpu.json
 ```
 
-本地运行器会启动 `llama-server`，Docker 沙箱默认使用 `local-os/default:latest`。已有推理服务时：
+本地运行器会启动 `llama-server`，并在 Docker 沙箱中执行命令；沙箱镜像属于本机环境，不在仓库内（见「注意事项」）。已有推理服务时：
 
 ```bash
 python3 benchmark/run.py --model local-model \
@@ -45,6 +45,8 @@ python3 benchmark/run.py --model ./model.gguf --concurrency 4 \
 ### 为什么需要这个基准
 
 小型模型很少被检验能否安全修复真实运维问题。本项目要回答一个具体问题：*一个本地小模型能否诊断主机、做出最小且安全的修改、验证结果，并在不该动手时正确升级？*
+
+基准服务于 Agent 而不是取代它：目标是真实的运维能力，语料只是测量工具。
 
 - **可复现：** 固定遥测、提示词、随机种子、检查项和场景状态。
 - **可观察：** 每一分都来自检查项，而不是主观判断。
@@ -105,7 +107,7 @@ PORT=8091 ./scripts/start_llama_server.sh /path/to/model.gguf
 - 带周期遥测和 `MEMORY.md` 连续性的生产循环概念验证。
 - 0.8B、2B、4B、9B 模型的已记录对比，见 [BENCHMARKS.md](BENCHMARKS.md)。
 
-### 计划中（未排期——项目已收口）
+### 计划中（未排期）
 
 - 在保持场景和评分契约稳定的前提下，补充高价值边界案例。
 - 改进本地模型和已有推理服务的适配器。
@@ -120,6 +122,7 @@ PORT=8091 ./scripts/start_llama_server.sh /path/to/model.gguf
 - 场景得分成功不代表对未建模主机也安全。
 - 并发数为 4 时完整运行可能需要 **15–30 分钟**，并消耗较多资源。
 - 模型文件属于本机，不是可移植的仓库资源。
+- Docker 沙箱镜像属于本机，仓库不含 Dockerfile；运行前需自备兼容镜像。
 - `scripts/` 含有工作站特定模型路径，使用前请调整。
 - `v12` 等基准标签表示优化轮次，不代表兼容性保证。每次结果都应保存模型、提示词、运行时环境和提交信息。
 

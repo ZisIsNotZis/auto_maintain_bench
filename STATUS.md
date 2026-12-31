@@ -1,16 +1,18 @@
 # auto_maintain_bench 状态
 
-一句话：一个确定性基准，测小而弱的语言模型能否只用 bash 在隔离 Docker 沙箱里诊断并修复 Linux 主机问题，按可观察结果打分而不是让另一个模型来裁判（`README.md` 标题区、`docs/project-status.md`）。
+一句话：两件互相服务的事——一套面向真实 Linux 运维的运维 Agent Harness（单 bash 工具、每轮一次调用、备份后才许改动、以 `everything_ok` 或 `escalate` 终止），与一套无 LLM 裁判、按可观察副作用打分的确定性基准（172 条场景 / 18 个类别）；基准是测量工具，被打磨的对象是 Agent 的运维能力（`README.md` 标题区、`docs/project-status.md`）。
 
 ## 当前状态
 
-**已关闭（里程碑，2026-09-29），不再开发。**
+**2026-09-29 关闭的是阶段性研究里程碑，不是项目本身；项目继续，重点是继续打磨 Agent。**
 
-- 关闭声明：`README.md` 顶部状态段与 `docs/project-status.md` 的 Status 一节 —— 后续工作可能转移到 Help Agent，后者可能取代本基准。
-- 分类：`docs/project-status.md` 的 Classification 一节 —— 研究原型（已关闭里程碑），从来不是生产级自动修复服务。
+- 收口记录：提交 2026-09-29（`b94c66a`），收口对象是提示词与场景库迭代这一阶段（`README.md` 顶部状态段、`docs/project-status.md` 的 Status 一节）。
+- 定位：研究原型 ＋ 可工作的运维 Agent Harness；从来不是、也不要求是生产级自动修复服务。
+- 公开线口径：公开 `main` 分支为公开线（harness 约 2,600 行、172 条场景、15 个测试；`scoring.json` 中 noop 仍为 0.05，安全上限 0.25）。另有本地线（安全上限 0.18、244 项测试等）**尚未合并**，两线的评分/测试口径不同。
+- 最新一轮正式对照测量的是远端端点，而非端侧本地小模型。
+- 长期无人值守仅有概念验证（`harness/maintain.py` 周期循环，`MEMORY.md` 为唯一跨周期记忆）；`docs/future_trigger_engine.md` 的触发引擎设计未实现。
 - 语料与打分：`docs/project-status.md` 的 Evidence 一节 —— 172 条场景 / 18 个类别；打分覆盖 fix、durability、safety、terminal，不使用 LLM 裁判。
 - 交付状态：`docs/project-status.md` 的 Deferred 一节把完整论文包、获批的视频工件、稳定打包版本列为**未做**（版本号如 `v12` 是优化轮次，不是发布版本）。
-- 收口提交 2026-09-29（`b94c66a Close out: milestone status; point future work at Help Agent`）；最后一条带分数的版本记录是 v12（`CHANGELOG.md` 的打分规则更新一节，2026-08-04）。
 - 边界：本文件只读仓内文件，未运行基准、未跑测试；因此"172 条场景可跑通"未复跑。
 
 ## 最新进展落在哪个文件
@@ -23,9 +25,8 @@
 
 ## 下一步
 
-按仓内原文，没有开发计划；被点名的延续方向只有两条：
-
-- 后续工作可能转移到 Help Agent（`README.md` 顶部状态段、`docs/project-status.md` 的 Status 一节），"may supersede this benchmark"。
-- 若要恢复，`docs/project-status.md` 的 Version and reproducibility 一节要求每次可比运行都记录 model、prompt、temperature、concurrency、Docker image、host 资源与 commit；版本标签只是优化轮次（`README.md` 的 Roadmap 一节）。
+- 继续打磨 Agent 的运维能力（提示词、harness、遥测），基准随之更新（`README.md` 的 Roadmap 一节；计划项未排期）。
+- 若要恢复可比运行，`docs/project-status.md` 的 Version and reproducibility 一节要求每次可比运行都记录 model、prompt、temperature、concurrency、Docker image、host 资源与 commit；版本标签只是优化轮次（`README.md` 的 Roadmap 一节）。
+- 复现前置：Docker 沙箱镜像不在仓库内（无 Dockerfile），`scripts/` 含有工作站特定模型路径，需先自备/替换（`README.md` 的 Caveats 一节）。
 
 未完成项（对应 `docs/project-status.md` 的 Deferred 一节）：完整论文包、获批的视频工件、稳定打包发布。
