@@ -43,10 +43,10 @@
 | 9 | `latest.json` 只有在 `observed_at` 比首条消息更新时才权威；生产守护进程现在会把每次周期采样写入 archive；基准沙箱没有采集器 | — | `harness/maintain.py::_archiving_collector`、`harness/PROMPT.md` | 成立 |
 | 10 | 自动收尾（auto-resolve）：状态变化后连续 ≥4 次成功只读命令仍未终止时，由 harness 依据已观测证据收尾（健康信号 → `everything_ok`，否则 `escalate uncertain`） | 阈值 4 | `maintenance_loop.py`（`require_terminal` 分支、`consecutive_readonly_successes`） | 成立 |
 | 11 | 沙箱后端：`DockerSandbox`（正式镜像路径）与 `BwrapSandbox`（无 Docker 主机）；两者都做只读根、`/sandbox` 绑定、tmpfs `/tmp`、无网络、独立 PID 命名空间；内存/CPU 配额仅 Docker 有 | 2 个后端 | `harness/bash_sandbox_benchmark.py::select_sandbox` | 成立 |
-| 12 | 测试为纯标准库，共 40 项；无 Docker/bwrap 时沙箱用例跳过 | 40 项 | `tests/` | 成立 |
+| 12 | 测试为纯标准库，共 41 项；无 Docker/bwrap 时沙箱用例跳过 | 41 项 | `tests/` | 成立 |
 | 13 | 10 条原先“不可胜”的 escalate 场景已修复为 `state_preserved` 校验；oracle 脚本（写证据 + `escalate blocked`）在全部 10 条得 1.00 | 10 条 | `scenarios/**/tests/test_fix.sh`、`docs/FAIL_PATTERNS.md` | 成立 |
 | 14 | 历史成绩（旧 harness，178/184 场景）：9B v8c 67.61%、2B v11 33.88%、0.8B v11 40.82%；9B v8b 77.33% 仅 15 条 | — | `BENCHMARKS.md` | 成立（历史口径） |
-| 15 | 历史 15×4 测试与公开线差异说明已过期：本树 40 项测试、安全上限 0.25；未发现“本地线 0.18/244 测试”的代码 | 40 / 0.25 | `tests/`、`bash_sandbox_benchmark.py` | 成立 |
+| 15 | 历史“15×4 测试与公开线差异”说明已过期：本树 41 项测试、安全上限 0.25；未发现“本地线 0.18/244 测试”的代码 | 41 / 0.25 | `tests/`、`bash_sandbox_benchmark.py` | 成立 |
 | 16 | 160/172 条 `src/README.md` 为同一段 boilerplate，仅 12 条有真实项目说明 | 160/172 | 语料扫描 | 成立 |
 | 17 | 生产守护进程 `harness/maintain.py` 仍是 POC，触发引擎未实现；仓库无 CI | — | `docs/future_trigger_engine.md`、仓库树 | 成立 |
 | 18 | 许可证 GPL-3.0；原生路径无第三方 Python 依赖 | 1 / 0 | `LICENSE`、`requirements.txt` | 成立 |
