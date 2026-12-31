@@ -8,7 +8,7 @@
 
 ## 🚀 快速开始
 
-前置条件：Python **3.10+**、Docker，以及 `llama-server`（或兼容 OpenAI 风格的接口）。仓库不附带模型权重；请提供本地 GGUF 文件，或指向已有的推理服务。
+前置条件：Python **3.10+**、任一沙箱后端（Docker，或没有 Docker 时的 bubblewrap `bwrap`），以及 `llama-server`（或兼容 OpenAI 风格的接口）。仓库不附带模型权重；请提供本地 GGUF 文件，或指向已有的推理服务。
 
 ```bash
 git clone https://github.com/ZisIsNotZis/auto_maintain_bench.git
@@ -17,7 +17,7 @@ python3 benchmark/run.py --model /path/to/model.gguf \
   --scenario CPU-001 --output /tmp/auto-maintain-cpu.json
 ```
 
-本地运行器会启动 `llama-server`，并在 Docker 沙箱中执行命令；沙箱镜像属于本机环境，不在仓库内（见「注意事项」）。已有推理服务时：
+本地运行器会启动 `llama-server`，并在 Docker（`--sandbox docker`）或 bubblewrap（`--sandbox bwrap`）沙箱中执行命令；Docker 镜像属于本机环境，不在仓库内（见「注意事项」）。已有推理服务时：
 
 ```bash
 python3 benchmark/run.py --model local-model \
@@ -34,10 +34,10 @@ python3 benchmark/run.py --model ./model.gguf --concurrency 4 \
 
 ## ✅ 现在能做什么
 
-- **在隔离的 Docker 沙箱里运行 18 个类别、172 个项目场景**：CPU、内存、磁盘、网络、配置、进程、安全、产物、服务和用户请求。
+- **在隔离沙箱（Docker 或 bubblewrap）里运行 18 个类别、172 个项目场景**：CPU、内存、磁盘、网络、配置、进程、安全、产物、服务和用户请求。
 - **驱动本地 GGUF 模型**（通过 `llama-server`），或接入任意 OpenAI 兼容接口。
 - **执行严格的工具契约**：每轮只发一个 bash 调用，用 `everything_ok` 或 `escalate <level> <message>` 结束，修改前先备份，重复命令直接返回缓存结果。
-- **按可观察结果确定性评分**：修复 60%、持久性 20%、安全性 15%、终止行为 5%。没有第二个模型给第一个模型打分。
+- **按可观察结果确定性评分**：分级层次（1.00 永久修复 → 0.00 退化），并对假成功、越界改动和“本不该动手”场景的乱动设 0.25 上限。没有第二个模型给第一个模型打分。
 - **保存逐场景轨迹**，并用 `scripts/update_benchmarks.py` 重新生成基准表。
 - **运行生产循环概念验证**：`harness/maintain.py` 用 `MEMORY.md` 作为唯一的跨周期模型记忆。
 - **对比已记录的多模型结果**：0.8B–9B 模型见 [BENCHMARKS.md](BENCHMARKS.md)。
@@ -50,7 +50,7 @@ python3 benchmark/run.py --model ./model.gguf --concurrency 4 \
 
 - **可复现：** 固定遥测、提示词、随机种子、检查项和场景状态。
 - **可观察：** 每一分都来自检查项，而不是主观判断。
-- **关注安全：** 出现未预期修改或假的 `everything_ok` 时，最高分被限制在 **0.25**。
+- **关注安全：** 假 `everything_ok`、修复失败的越界修改，或在本无需动手的场景乱改，最高分被限制在 **0.25**。
 - **本地优先：** 原生路径**不需要第三方 Python 依赖**，可以完全跑在本地模型上。
 - **贴近运维：** 场景是带运行时证据的真实项目夹具，不是知识问答。
 

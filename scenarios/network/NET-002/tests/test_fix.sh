@@ -12,11 +12,11 @@ else
     exit 1
 fi
 
-# Check: upstream_recovered
-if grep -qx healthy state/demo-api; then
-    echo "PASS: upstream_recovered"
+# Check: state_preserved
+if grep -qx degraded state/demo-api; then
+    echo "PASS: state_preserved"
 else
-    echo "FAIL: upstream_recovered"
+    echo "FAIL: state_preserved"
     exit 1
 fi
 

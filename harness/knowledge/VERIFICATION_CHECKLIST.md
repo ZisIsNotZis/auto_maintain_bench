@@ -1,44 +1,56 @@
 # Verification Checklist
 
-## After Every Fix, Run These Checks:
+Verify with live state. The telemetry snapshot in the first message is from the
+start of the cycle and may be stale until the collector publishes a newer
+sample.
 
-1. **Did you actually edit a file?** If not, you haven't fixed anything.
-2. **Did you restart the service?** Config changes only take effect after restart.
-3. **Did you wait?** `sleep 10` — let the next telemetry tick arrive.
-4. **Check the latest telemetry**: `cat _harness/telemetry/latest.json`
+## After Every Fix, Run These Checks
 
-## What to Check in Telemetry
+1. **Did you actually edit a file?** `cat` the file (or `grep KEY file`) and
+   confirm the new value is there.
+2. **Did you restart the service?** Config changes only take effect after
+   `systemctl restart <service>`. Check the exit code and output.
+3. **Is the service healthy now?**
+   - `systemctl status <service>` — should report healthy/running.
+   - Run the project's healthcheck command if the README or telemetry names one.
+   - Check the state file if the project keeps one (for example `state/<name>`).
+4. **Telemetry (only if refreshed):** run `ls -lt _harness/telemetry/`. If the
+   newest sample has a newer `observed_at` than the first message, `cat` it and
+   confirm the fault is gone. If it is the same sample, it is stale: ignore it.
 
-- **Service state**: should be "running" (not "failed", "stopped", "crashed")
-- **Service health**: should be "healthy" (not "unhealthy", "degraded")
-- **stderr**: should have no new error lines since your fix
-- **Events**: should have no new critical or error events
-- **Resource pressure**: CPU, memory, disk should be below warning thresholds
-- **Notable processes**: should not show unexpected high-resource processes
+## What a Healthy State Looks Like
 
-## If the Fix Didn't Work
+- Service state `running`, health `healthy`; no new stderr errors; no new
+  critical/error events; resource pressure below thresholds (CPU < 80%,
+  memory < 80%, disk < 80%); no unexpected high-resource processes.
+
+## If the Fix Did Not Work
 
 1. **Confirm the edit**: `cat` the file you edited — is the change there?
-2. **Confirm the restart**: `systemctl status <service>` — is it running?
-3. **Diagnose the new state**: Did the error change? A new error message = progress, you found one layer.
-4. **Revert**: If the fix made things worse or had no effect, restore the original immediately.
-5. **Retry**: Try a different approach based on what you learned from the failure.
-6. **Escalate**: Only after trying at least two different approaches that both failed.
+2. **Confirm the restart**: `systemctl status <service>` — did it fail again?
+   The new error message is the best clue.
+3. **Try ONE different fix** based on the new error or another config file
+   mentioned in the error.
+4. **Revert** if the change made things worse: restore the original value or
+   `cp <file>.maint-backup <file>`.
+5. **Escalate** only after trying at least two different approaches, or when
+   the cause is outside files under `/sandbox`.
 
 ## If the Fix Worked
 
-1. **Multiple checks**: Verify at least twice (wait 10s, check, wait 10s, check again). Transient success can be misleading.
-2. **Check for regressions**: Did fixing one problem break something else? Check all services.
-3. **All services**: If there are multiple services, check ALL of them — not just the one you fixed.
-4. **Resource trends**: Look at trend data to confirm the fix is sustained, not just a transient dip.
-5. **Final decision**: Only `everything_ok` when ALL problems are resolved.
+1. **Check for remaining issues**: some cases have more than one fault. Read
+   the highlights for other unhealthy services or error events.
+2. **Check other services**: did fixing one break another? `systemctl status`
+   the relevant services.
+3. **Finish**: when all problems are resolved, output `everything_ok`.
+   Do NOT escalate after a successful repair.
 
 ## Common Verification Mistakes
 
-- **Checking telemetry before restart**: The fix hasn't taken effect yet. Restart first, then check.
-- **Not waiting long enough**: `sleep 10` is needed for the telemetry tick to capture the new state.
-- **Checking only one metric**: The service might be running but unhealthy. Check state AND health.
-- **Ignoring stderr**: New errors in stderr mean something is still broken, even if the service is running.
-- **Ignoring events**: Host-level events (network, disk, OOM) can indicate problems that service telemetry doesn't show.
-- **False equivalence**: "The service is running" ≠ "The problem is fixed". Check health, stderr, and resource usage.
-- **Single check**: One clean telemetry snapshot might be lucky timing. Check twice.
+- **Judging by the old telemetry snapshot**: the same `observed_at` means no
+  new sample yet; it is not evidence your fix failed.
+- **Checking before restart**: restart first, then verify.
+- **Checking only one thing**: "running" is not "healthy"; check both.
+- **Single check then everything_ok**: confirm the edited file and the service.
+- **Looping on the same command**: if a command is a duplicate or rejected,
+  do something different.

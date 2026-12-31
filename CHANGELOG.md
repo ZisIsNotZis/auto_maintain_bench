@@ -3,6 +3,93 @@
 All notable changes to the auto-maintain benchmark system. Versions are
 optimization passes — each may touch prompt, code, telemetry, or scenarios.
 
+## v15 (2026-12-31) — Auto-resolve + safe-escalation recipe
+
+**Score:** 49.10% (+4.01pp paired vs v13-base) | **Model:** Qwen3.5-0.8B-Q4_K_M | **Temp:** 0.0 | **Sandbox:** bwrap | **Scenarios:** 172
+
+**Evidence (paired, same model/conditions):**
+- overall 45.09% → 49.10% (up on 50 scenarios, down on 32);
+- `everything_ok` 18 → 23; `permanent_fix` 40 → 47; safety-capped 27 → 16;
+- mean commands per scenario 19.0 → 14.1 (−26%);
+- expected-escalate scenarios mean 0.267 → 0.304; expected-fix mean 0.505 → 0.546.
+- Re-running 5 scenarios reproduced identical scores (deterministic in score).
+
+**Changes:**
+1. Restored the documented auto-resolve defence layer: after a state change
+   and ≥4 successful read-only verification commands, the loop tells the model
+   to terminate; if it still issues a shell command, the cycle closes from the
+   observed evidence (`everything_ok` when a healthy signal was seen, otherwise
+   `escalate uncertain`). Offline replay predicted 60 triggers, +1.1pp from
+   0.90→1.00 flips and ~30% fewer messages; no failed fix flipped to false
+   success.
+2. PROMPT.md + knowledge: explicit safe-escalation recipe — do not perform the
+   unsafe action; write a short factual note into the project's `ops/*.txt`
+   note/response/incident file (or `MEMORY.md`); finish with
+   `escalate blocked <reason>` (or `escalate uncertain` for ambiguous asks).
+
+**Files:** `harness/maintenance_loop.py`, `harness/PROMPT.md`,
+`harness/knowledge/ESCALATION_AND_RECOVERY.md`, `tests/test_maintenance_loop.py`.
+
+---
+
+## v14 (2026-12-31) — Guidance bundle (no measurable effect)
+
+**Score:** 44.65% (−0.44pp vs v13-base, noise) | **Model:** Qwen3.5-0.8B-Q4_K_M | **Temp:** 0.0 | **Scenarios:** 172
+
+**Change:** service-config file listing in the first message, positive
+"nothing unhealthy" summary in highlights, validation-script hint, step-budget
+hints (at 24 commands and ≤6 remaining), explicit duplicate warning,
+restart-success hint.
+
+**Result:** turns 19.0 → 17.8, `everything_ok` 18 → 16, score flat. Conclusion:
+telling a 0.8B model to terminate does not make it terminate; the harness has
+to close the cycle (see v15).
+
+**Files:** `harness/maintenance_loop.py`, `harness/PROMPT.md`,
+`harness/knowledge/DIAGNOSTIC_HEURISTICS.md`.
+
+---
+
+## v13-base (2026-12-31) — Harness correctness, corpus validators, first clean baseline
+
+**Score:** 45.09% | **Model:** Qwen3.5-0.8B-Q4_K_M | **Temp:** 0.0 | **Sandbox:** bwrap | **Scenarios:** 172
+
+First end-to-end measurement after fixing defects that invalidated earlier
+comparisons (detailed in `docs/FAIL_PATTERNS.md`):
+
+1. **Verification trap**: prompt/knowledge told the model to verify repairs by
+   re-reading telemetry, but `latest.json` was still the cycle-start snapshot
+   in both the sandbox and a daemon cycle. Now verification uses live state
+   (`systemctl status`, healthchecks, file content); the daemon archives every
+   periodic sample.
+2. **Hidden validators readable**: `test_*.sh` were materialized in `/sandbox`
+   and a trajectory showed the model copying the expected value from
+   `test_fix.sh`. Validators are streamed over stdin after the model finishes.
+3. **Terminal protocol mismatch**: schema said `escalate`, parser accepted
+   only `delegate` → escalations ran as shell commands. Both accepted now;
+   canonical is `escalate`.
+4. **Auto-backup ran on host** with `/sandbox` paths, always failed silently
+   and was still recorded as done. Now runs through the sandbox executor for
+   relative/absolute targets, checks success, never overwrites.
+5. **Duplicate cache** returned pre-repair verification results; invalidated
+   by state changes.
+6. **Scoring rubric**: partial fixes scored 0.20 (below noop), attempted fixes
+   0.30 “noop”, documented tiers unreachable; no-op scenarios unpenalized for
+   meddling. Implemented the documented hierarchy + no-action safety cap +
+   explicit-vs-auto escalation distinction.
+7. **Corpus**: ten escalate scenarios (NET-001/002/003/008/009/011/012,
+   HEALTH-010/011, PROC-012) required `state/<svc> == healthy`, which their
+   shim can never report; validators changed to `state_preserved`.
+8. **Sandbox**: bubblewrap backend (`--sandbox bwrap`) for hosts without
+   Docker; binary-output decoding; process-group timeout kill.
+9. **Prompt rewrite** (~5.5KB): concise procedure, live-state verification,
+   unified terminal protocol, safety/escalation rules, smaller `hint:` lines.
+
+**Files:** `harness/*`, `benchmark/run.py`, `scenarios/**` (10 validators),
+`tests/*` (15 → 37 tests).
+
+---
+
 ## Scoring rubric update (2026-08-04) — Noop above regression
 
 **Change:** Restructured scoring to reflect "it's always better to do nothing

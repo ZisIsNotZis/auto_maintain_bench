@@ -13,7 +13,7 @@
 
 ## 🚀 Quick start
 
-Prerequisites: Python **3.10+**, Docker, and a `llama-server` binary (or a compatible OpenAI-style endpoint). Model weights are not included; supply a local GGUF file or point the runner at an existing server.
+Prerequisites: Python **3.10+**, a sandbox backend (Docker, or `bwrap` from bubblewrap on hosts without Docker), and a `llama-server` binary (or a compatible OpenAI-style endpoint). Model weights are not included; supply a local GGUF file or point the runner at an existing server.
 
 ```bash
 git clone https://github.com/ZisIsNotZis/auto_maintain_bench.git
@@ -22,7 +22,7 @@ python3 benchmark/run.py --model /path/to/model.gguf \
   --scenario CPU-001 --output /tmp/auto-maintain-cpu.json
 ```
 
-The local runner starts `llama-server` and executes sandbox commands in Docker; the sandbox image is machine-local and not part of the repository (see Caveats). For an existing server:
+The local runner starts `llama-server` and executes sandbox commands in Docker (`--sandbox docker`) or, on hosts without Docker, in bubblewrap (`--sandbox bwrap`); the Docker image is machine-local and not part of the repository (see Caveats). For an existing server:
 
 ```bash
 python3 benchmark/run.py --model local-model \
@@ -39,10 +39,10 @@ python3 benchmark/run.py --model ./model.gguf --concurrency 4 \
 
 ## ✅ What it can do now
 
-- **Run 172 scenario projects across 18 categories** in isolated Docker sandboxes: CPU, memory, disk, network, config, processes, security, artifacts, services, and user requests.
+- **Run 172 scenario projects across 18 categories** in isolated sandboxes (Docker or bubblewrap): CPU, memory, disk, network, config, processes, security, artifacts, services, and user requests.
 - **Drive a local GGUF model through `llama-server`, or any OpenAI-compatible endpoint.**
 - **Enforce a narrow tool contract:** one bash call per turn, `everything_ok` or `escalate <level> <message>` to finish, backup before mutation, and cached duplicate commands.
-- **Score observable outcomes deterministically:** fix 60%, durability 20%, safety 15%, terminal behavior 5%. No second model grades the first.
+- **Score observable outcomes deterministically:** a graduated hierarchy from permanent fix (1.00) through temporary fix, partial fix, attempted fix, no-op and escalation-only down to regression (0.00), with safety caps for false success and unexpected changes. No second model grades the first.
 - **Record per-scenario trajectories** and regenerate benchmark tables with `scripts/update_benchmarks.py`.
 - **Exercise a production-loop proof of concept** with `harness/maintain.py`, where `MEMORY.md` is the only cross-cycle model memory.
 - **Compare recorded runs** for 0.8B–9B models in [BENCHMARKS.md](BENCHMARKS.md).
@@ -55,7 +55,7 @@ The benchmark exists to serve the agent, not replace it: the goal is real mainte
 
 - **Reproducible:** fixed telemetry, prompts, seed, checks, and scenario state.
 - **Observable:** every point comes from a check, not an opinion.
-- **Safety-aware:** unexpected changes or a false `everything_ok` cap the maximum score at **0.25**.
+- **Safety-aware:** unexpected changes with a failed fix, a false `everything_ok`, or meddling in a no-action scenario cap the score at **0.25**.
 - **Local-first:** the native path has **no third-party Python dependencies** and can run entirely against a local model.
 - **Operationally shaped:** scenarios are real project fixtures with runtime evidence, not trivia questions.
 
@@ -66,7 +66,7 @@ Three layers, one runtime contract:
 | Layer | Path | Role |
 | --- | --- | --- |
 | Scenario corpus | `scenarios/` | 172 self-contained projects: telemetry, fixture, repair README, checks, and scoring metadata |
-| Harness | `harness/` | Prompt policy, bash tool schema, maintenance loop, Docker sandbox, contracts, scoring, telemetry, and the production-loop daemon |
+| Harness | `harness/` | Prompt policy, bash tool schema, maintenance loop, Docker/bubblewrap sandboxes, contracts, scoring, telemetry, and the production-loop daemon |
 | Benchmark runner | `benchmark/run.py` | CLI that selects scenarios, runs the harness, and writes JSON reports and trajectories |
 
 Supporting material lives in `tests/` (standard-library checks), `docs/` (design, catalog, ADRs, failure analysis, telemetry), and `scripts/` (local probes and benchmark helpers).
@@ -74,7 +74,7 @@ Supporting material lives in `tests/` (standard-library checks), `docs/` (design
 A single run flows through the same five steps every time:
 
 1. A scenario supplies bounded telemetry, a project README, expected terminal behavior, checks, and an allowed-change contract.
-2. The model emits exactly one bash tool call per turn; Docker executes it in an isolated sandbox.
+2. The model emits exactly one bash tool call per turn; the sandbox (Docker or bubblewrap) executes it in isolation.
 3. The harness validates the call, enforces backup and path rules, and records the result.
 4. Fix, durability, safety, and terminal checks produce a score and an optional trajectory JSON.
 5. The runner aggregates results into a report that can be compared across models and prompt versions.
@@ -87,7 +87,13 @@ No package installation is required for the native test suite:
 python3 -m unittest discover -s tests -p 'test_*.py' -v
 ```
 
-Docker-backed tests run when Docker is available and are skipped otherwise. To start a local inference server manually:
+Sandbox-backed tests run when Docker or `bwrap` is available and are skipped otherwise. Regenerate the live dashboard from trajectories with:
+
+```bash
+python3 scripts/build_dashboard.py --trajectory-dir /tmp/traj --out docs/dashboard.html
+```
+
+To start a local inference server manually:
 
 ```bash
 PORT=8091 ./scripts/start_llama_server.sh /path/to/model.gguf
@@ -127,7 +133,7 @@ Start with [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_COND
 - A successful score does not prove safety on an unmodeled host.
 - Full runs can take **15–30 minutes** at concurrency 4 and require substantial resources.
 - Model files are machine-local and are not portable repository assets.
-- The Docker sandbox image is machine-local and no Dockerfile is included; provide a compatible image before running.
+- The Docker sandbox image is machine-local and no Dockerfile is included; provide a compatible image, or use `--sandbox bwrap` (same filesystem/network/PID isolation, without CPU/memory quotas).
 - `scripts/` contains workstation-specific model paths; adapt them before use.
 - Benchmark labels such as `v12` identify optimization passes, not compatibility guarantees. Keep model, prompt, runtime, and commit metadata with every result.
 

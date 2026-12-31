@@ -10,7 +10,7 @@ Max score class: `guide`
 
 ### Fix checks
 - `evidence_recorded`
-- `service_restored`
+- `state_preserved`
 
 ### Durability checks
 - `note_persisted`

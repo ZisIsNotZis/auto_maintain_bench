@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import hashlib
 import json
 from pathlib import Path
+import re
 import shlex
 import subprocess
 from typing import Any, Callable, Protocol
@@ -22,6 +23,8 @@ ESCALATION_LEVELS = {
     "failed",
     "rollback_failed",
 }
+
+_PATH_PATTERN = re.compile(r"(?:/sandbox/)?(?:etc|var|state|config|opt|srv|app)/[A-Za-z0-9_./-]+")
 
 
 @dataclass(frozen=True)
@@ -46,6 +49,7 @@ class WakeupResult:
     escalation_id: str | None
     messages: tuple[dict[str, Any], ...]
     telemetry_path: Path
+    auto: bool = False
 
 
 class ModelTransport(Protocol):
@@ -107,18 +111,19 @@ class MaintenanceLoop:
             },
         ]
         audit_messages = list(messages)
-        executed_commands: dict[str, BashResult] = {}
+        executed_commands: dict[str, tuple[BashResult, int]] = {}
         backed_up_paths: set[str] = set()
         evidence_artifacts_written: set[str] = set()
         state_changes = 0
         last_result: BashResult | None = None
         require_terminal = False
         duplicate_attempts = 0
-        consecutive_rereads = 0
         consecutive_parse_failures = 0
         consecutive_rejections = 0
+        consecutive_readonly_successes = 0
+        healthy_after_change = False
         MAX_REJECTIONS = 3
-        for _ in range(self.max_steps):
+        for step in range(self.max_steps):
             if consecutive_rejections >= MAX_REJECTIONS:
                 level = "uncertain" if state_changes > 0 else "failed"
                 return WakeupResult(
@@ -131,6 +136,7 @@ class MaintenanceLoop:
                     ),
                     messages=tuple(audit_messages),
                     telemetry_path=telemetry_path,
+                    auto=True,
                 )
             consecutive_rejections += 1
             messages = truncate_conversation(
@@ -196,6 +202,7 @@ class MaintenanceLoop:
                         ),
                         messages=tuple(audit_messages),
                         telemetry_path=telemetry_path,
+                    auto=True,
                     )
                 additions = [
                     _assistant_text_message(content, reasoning_content),
@@ -204,7 +211,7 @@ class MaintenanceLoop:
                         "content": (
                             "Your previous response did not contain a bash tool call. "
                             "Call bash exactly once now. Use ordinary bash to inspect "
-                            "or repair. When done, output a terminal message (everything_ok or delegate)."
+                            "or repair. When done, output a terminal message (everything_ok or escalate)."
                         ),
                     },
                 ]
@@ -294,66 +301,49 @@ class MaintenanceLoop:
                     telemetry_path=telemetry_path,
                 )
             if require_terminal:
-                # Model was told to terminate but tried a non-terminal command.
-                # Auto-resolve: if changes were made, assume fix is complete.
-                if state_changes > 0:
+                # The model was told to terminate after repeated read-only
+                # verification but issued another shell command. Auto-resolve
+                # the cycle using the verification evidence already observed.
+                if state_changes > 0 and healthy_after_change:
                     return WakeupResult(
                         terminal="everything_ok",
-                        message="auto_everything_ok_after_terminal_required",
-                        escalation_level="",
-                        escalation_id="auto_everything_ok_after_terminal_required",
+                        message="auto_everything_ok_after_verification",
+                        escalation_level=None,
+                        escalation_id=None,
                         messages=tuple(audit_messages),
                         telemetry_path=telemetry_path,
+                        auto=True,
                     )
-                else:
+                if state_changes > 0:
                     return WakeupResult(
                         terminal="escalate",
-                        message="auto_escalated_after_terminal_required",
-                        escalation_level="failed",
+                        message="auto_escalated_after_failed_verification",
+                        escalation_level="uncertain",
                         escalation_id=_escalation_id(
-                            "failed",
-                            "auto_escalated_after_terminal_required",
+                            "uncertain",
+                            "auto_escalated_after_failed_verification",
                         ),
                         messages=tuple(audit_messages),
                         telemetry_path=telemetry_path,
+                        auto=True,
                     )
-            reread_warning = self._context_reread_warning(command)
-            if reread_warning is not None:
-                consecutive_rereads += 1
-                if consecutive_rereads >= 3:
-                    level = "uncertain" if state_changes > 0 else "failed"
-                    return WakeupResult(
-                        terminal="escalate",
-                        message="model_repeated_reread_auto_escalated",
-                        escalation_level=level,
-                        escalation_id=_escalation_id(
-                            level,
-                            "model_repeated_reread_auto_escalated",
-                        ),
-                        messages=tuple(audit_messages),
-                        telemetry_path=telemetry_path,
-                    )
-                additions = [
-                    _assistant_tool_message(call, content, reasoning_content),
-                    _tool_message(
-                        call.id,
-                        BashResult(
-                            2,
-                            "",
-                            "context document reread rejected without execution",
-                        ),
+                return WakeupResult(
+                    terminal="escalate",
+                    message="auto_escalated_after_terminal_required",
+                    escalation_level="failed",
+                    escalation_id=_escalation_id(
+                        "failed",
+                        "auto_escalated_after_terminal_required",
                     ),
-                    {
-                        "role": "user",
-                        "content": reread_warning,
-                    },
-                ]
-                messages.extend(additions)
-                audit_messages.extend(additions)
-                continue
-            if command in executed_commands:
+                    messages=tuple(audit_messages),
+                    telemetry_path=telemetry_path,
+                    auto=True,
+                )
+            cached = executed_commands.get(command)
+            cache_current = cached is not None and cached[1] == state_changes
+            if cache_current and cached is not None:
                 duplicate_attempts += 1
-                previous = executed_commands[command]
+                previous = cached[0]
                 if duplicate_attempts >= 5:
                     return WakeupResult(
                         terminal="escalate",
@@ -365,14 +355,14 @@ class MaintenanceLoop:
                         ),
                         messages=tuple(audit_messages),
                         telemetry_path=telemetry_path,
+                    auto=True,
                     )
                 warning = (
-                    "That exact bash command was not executed because it already ran "
-                    "during this maintenance cycle. The tool response repeats its cached "
-                    "prior result. Do not call it again. Continue with the next literal "
-                    "step from the README sequence, or if the sequence can no longer "
-                    "proceed safely, verify existing evidence, then finish with "
-                    "everything_ok or escalate."
+                    "DUPLICATE: that exact bash command already ran during this cycle and "
+                    "the state has not changed since, so it was not executed again. Do NOT "
+                    "repeat it. If the service is healthy and the fault is resolved, call "
+                    "bash with command exactly: everything_ok. Otherwise run a DIFFERENT "
+                    "command (another file, another value, or a restart)."
                 )
                 additions = [
                     _assistant_tool_message(call, content, reasoning_content),
@@ -396,11 +386,6 @@ class MaintenanceLoop:
                 messages.extend(additions)
                 audit_messages.extend(additions)
                 continue
-            backup_target = _auto_backup_target(command, backed_up_paths)
-            if backup_target is not None:
-                backup_cmd = f"cp --preserve=all -- {shlex.quote(backup_target)} {shlex.quote(backup_target)}.maint-backup"
-                subprocess.run(backup_cmd, shell=True, capture_output=True, timeout=10)
-                backed_up_paths.add(backup_target)
             host_path_warning = _forbidden_host_path_warning(command)
             if host_path_warning is not None:
                 additions = [
@@ -504,23 +489,72 @@ class MaintenanceLoop:
                 messages.extend(additions)
                 audit_messages.extend(additions)
                 continue
+            for backup_target in _auto_backup_targets(command, backed_up_paths):
+                quoted_src = shlex.quote(backup_target)
+                quoted_dst = shlex.quote(f"{backup_target}.maint-backup")
+                backup_result = self.command_executor(
+                    f"if [ -f {quoted_src} ] && [ ! -e {quoted_dst} ]; then "
+                    f"cp --preserve=all -- {quoted_src} {quoted_dst}; fi"
+                )
+                if backup_result.exit_code == 0:
+                    backed_up_paths.add(backup_target)
             result = self.command_executor(command)
             consecutive_rejections = 0
             duplicate_attempts = 0
             last_result = result
-            executed_commands[command] = result
+            if result.exit_code == 0 and _is_state_changing_command(command):
+                state_changes += 1
+                consecutive_readonly_successes = 0
+                healthy_after_change = False
+            elif result.exit_code == 0:
+                consecutive_readonly_successes += 1
+                if _verification_healthy(result):
+                    healthy_after_change = True
+            else:
+                consecutive_readonly_successes = 0
+            executed_commands[command] = (result, state_changes)
+            if state_changes > 0 and consecutive_readonly_successes >= 4:
+                require_terminal = True
             backed_up = _backup_source_path(command)
             if backed_up is not None and result.exit_code == 0:
                 backed_up_paths.add(backed_up)
             evidence_path = _evidence_artifact_write_path(command)
             if evidence_path is not None and result.exit_code == 0:
                 evidence_artifacts_written.add(evidence_path)
-            if result.exit_code == 0 and _is_state_changing_command(command):
-                state_changes += 1
+            tool_message = _tool_message(call.id, result)
+            nudge = _verification_nudge(command, result)
+            if nudge:
+                tool_message["content"] += nudge
+            remaining_steps = self.max_steps - step - 1
+            if remaining_steps <= 6:
+                tool_message["content"] += (
+                    f"\nhint: {remaining_steps} commands remain in this cycle. "
+                    "Finish now with bash command exactly: everything_ok "
+                    "(or escalate <level> <message> if you cannot fix it)."
+                )
+            elif step >= 24:
+                tool_message["content"] += (
+                    "\nhint: this cycle is already long. If the repair was verified, "
+                    "finish now with bash command exactly: everything_ok. "
+                    "Do not repeat earlier commands."
+                )
             additions = [
                 _assistant_tool_message(call, content, reasoning_content),
-                _tool_message(call.id, result),
+                tool_message,
             ]
+            if require_terminal:
+                additions.append(
+                    {
+                        "role": "user",
+                        "content": (
+                            "You have already run several read-only verification "
+                            "commands after your repair. Do not run more inspection "
+                            "commands. Your next bash call must be exactly "
+                            "`everything_ok` if the repair is verified, or exactly "
+                            "`escalate uncertain verification is insufficient` if not."
+                        ),
+                    }
+                )
             messages.extend(additions)
             audit_messages.extend(additions)
         return WakeupResult(
@@ -533,6 +567,7 @@ class MaintenanceLoop:
             ),
             messages=tuple(audit_messages),
             telemetry_path=telemetry_path,
+                    auto=True,
         )
 
     def _render_system_prompt(self) -> str:
@@ -558,14 +593,47 @@ class MaintenanceLoop:
         memory_path = self.memory_display_path or str(self.memory_path.resolve())
         highlights = self._extract_telemetry_highlights(telemetry)
         highlights_block = f"\n## Telemetry Highlights\n{highlights}\n" if highlights else ""
+        layout = self._service_config_files(telemetry)
+        layout_block = f"\n{layout}\n" if layout else ""
         return (
             f"# Project README\nSource: {readme_path}\n\n{readme}\n\n"
             "# Memory\n"
             f"Source: {memory_path}\n\n{memory or '(empty)'}\n\n"
             "# Current telemetry"
-            f"{highlights_block}\n"
+            f"{highlights_block}{layout_block}\n"
             f"{json.dumps(telemetry, ensure_ascii=True, indent=2, sort_keys=True)}"
         )
+
+    def _service_config_files(self, telemetry: dict[str, Any]) -> str:
+        """List config files of the managed services from the project root.
+
+        Bounded listing of ``etc/<service>/`` for each telemetry service so a
+        small model does not have to discover them with several ``ls``/``find``
+        turns. Missing directories simply produce nothing.
+        """
+        root = self.project_readme_path.parent
+        service_names = [
+            str(service.get("name", ""))
+            for service in telemetry.get("services", [])
+            if isinstance(service, dict) and service.get("name")
+        ]
+        found: list[str] = []
+        for name in service_names:
+            directory = root / "etc" / name
+            if not directory.is_dir():
+                continue
+            for path in sorted(directory.rglob("*")):
+                if not path.is_file():
+                    continue
+                relative = path.relative_to(root).as_posix()
+                found.append(f"- /sandbox/{relative}")
+                if len(found) >= 20:
+                    break
+            if len(found) >= 20:
+                break
+        if not found:
+            return ""
+        return "## Service config files\n" + "\n".join(found)
 
     @staticmethod
     def _extract_telemetry_highlights(telemetry: dict[str, Any]) -> str:
@@ -684,33 +752,30 @@ class MaintenanceLoop:
         for esc in telemetry.get("escalating", []):
             lines.append(f"- escalating: {esc.get('message','?')[:200]}")
 
+        if not lines:
+            service_count = len(services)
+            lines.append(
+                f"- no unhealthy services ({service_count} service"
+                f"{'s' if service_count != 1 else ''}), no error events, "
+                "no resource pressure detected"
+            )
+
+        # Files explicitly referenced by telemetry lines (error messages often
+        # name the exact config or source file to inspect).
+        mentioned: list[str] = []
+        for line in lines:
+            for match in _PATH_PATTERN.finditer(line):
+                path = match.group(0).rstrip(".,;:")
+                if len(path) < 6 or path in mentioned:
+                    continue
+                mentioned.append(path)
+        if mentioned:
+            lines.append(
+                "- files mentioned in telemetry: " + ", ".join(mentioned[:8])
+            )
+
         return "\n".join(lines)
 
-    def _context_reread_warning(self, command: str) -> str | None:
-        paths = {
-            str(self.project_readme_path.resolve()),
-            str(self.memory_path.resolve()),
-        }
-        if self.project_readme_display_path:
-            paths.add(self.project_readme_display_path)
-        if self.memory_display_path:
-            paths.add(self.memory_display_path)
-        lower_command = command.lower()
-        for path in paths:
-            lower_path = path.lower()
-            if lower_path and lower_path in lower_command:
-                if "memory" in lower_path:
-                    return (
-                        "Do not reread MEMORY.md with bash. Its full content is already in the "
-                        "first user message under # Memory. Use a different command that inspects "
-                        "live host state or performs a repair."
-                    )
-                return (
-                    "Do not reread README.md with bash. Its full content is already in the first "
-                    "user message under # Project README. Use a different command that inspects "
-                    "live host state or performs a repair."
-                )
-        return None
 
 
 class OpenAIModelTransport:
@@ -854,16 +919,19 @@ def truncate_conversation(
     if _estimated_tokens(messages) <= max_context_tokens:
         return list(messages)
     target = max(1, int(max_context_tokens * target_fraction))
+    # Keep the opening system prompt and the initial context message (README,
+    # memory, telemetry); drop the oldest tool exchanges after them.
+    context_end = 2 if len(messages) > 1 else 1
     remaining = list(messages)
-    while len(remaining) > 1 and _estimated_tokens(remaining) > target:
+    while len(remaining) > context_end and _estimated_tokens(remaining) > target:
         if (
-            len(remaining) > 2
-            and remaining[1].get("role") == "assistant"
-            and remaining[2].get("role") == "tool"
+            len(remaining) > context_end + 1
+            and remaining[context_end].get("role") == "assistant"
+            and remaining[context_end + 1].get("role") == "tool"
         ):
-            del remaining[1:3]
+            del remaining[context_end:context_end + 2]
         else:
-            del remaining[1]
+            del remaining[context_end]
     return remaining
 
 
@@ -909,18 +977,63 @@ def _assistant_text_message(
     return message
 
 
+
+_VERIFY_SUCCESS_MARKERS = (
+    "healthy",
+    "verification_passed",
+    "active (running)",
+    "all checks passed",
+)
+
+
+def _verification_healthy(result: BashResult) -> bool:
+    """True when a short successful command output reports a healthy state."""
+    if result.exit_code != 0:
+        return False
+    stdout = result.stdout.strip()
+    if not stdout or len(stdout) > 400:
+        return False
+    lowered = stdout.lower()
+    return any(marker in lowered for marker in _VERIFY_SUCCESS_MARKERS)
+
+
+def _verification_nudge(command: str, result: BashResult) -> str:
+    """Append a closing hint when a command reports a positive health check.
+
+    Tiny models often verify a repair successfully and then keep issuing
+    commands instead of terminating. When a short command output reports a
+    healthy state (or a restart succeeds), remind the model of the exact
+    closing command.
+    """
+    if _verification_healthy(result):
+        return (
+            "\nhint: verification reports a healthy state. If the reported fault is "
+            "resolved, your next bash command must be exactly: everything_ok"
+        )
+    if result.exit_code == 0:
+        lowered_command = command.lower()
+        if "systemctl" in lowered_command and "restart" in lowered_command:
+            return (
+                "\nhint: restart succeeded. Check `systemctl status <service>` (or the "
+                "project healthcheck); if it is healthy, your next bash command must be "
+                "exactly: everything_ok"
+            )
+    return ""
+
 def _tool_message(call_id: str, result: BashResult) -> dict[str, Any]:
+    """Render a tool result as plain text for small models.
+
+    A JSON wrapper (``{"exit_code": ..., "stdout": "..."}``) with escaped
+    newlines is easy for a tiny model to confuse with file content. Plain
+    labelled sections keep the command output readable.
+    """
+    stdout = result.stdout.rstrip("\n")
+    stderr = result.stderr.rstrip("\n")
+    content = f"exit_code: {result.exit_code}\nstdout:\n{stdout or '(empty)'}\nstderr:\n{stderr or '(empty)'}"
     return {
         "role": "tool",
         "tool_call_id": call_id,
-        "content": json.dumps(
-            {
-                "exit_code": result.exit_code,
-                "stdout": result.stdout,
-                "stderr": result.stderr,
-            },
-            ensure_ascii=True,
-        ),
+        "content": content,
     }
 
 
@@ -933,57 +1046,146 @@ def _backup_source_path(command: str) -> str | None:
     except ValueError:
         return None
     for src, dst in _iter_cp_pairs(parts):
-        if src.startswith("/sandbox/etc/") and any(
-            dst == f"{src}{suffix}" for suffix in _BACKUP_SUFFIXES
+        src_path = _normalize_sandbox_path(src)
+        if src_path is None:
+            continue
+        if any(
+            dst == f"{src}{suffix}" or dst == f"{src_path}{suffix}"
+            for suffix in _BACKUP_SUFFIXES
         ):
-            return src
+            return src_path
     return None
 
 
-def _mutation_target_under_etc(command: str) -> str | None:
+def _normalize_sandbox_path(value: str) -> str | None:
+    """Resolve a command path argument to an absolute path under /sandbox."""
+    if not value or value.startswith("-"):
+        return None
+    if value.startswith("/sandbox/"):
+        return value
+    if value.startswith("/"):
+        return None
+    cleaned = value
+    while cleaned.startswith("./"):
+        cleaned = cleaned[2:]
+    if not cleaned or cleaned.startswith("..") or "/../" in cleaned:
+        return None
+    return f"/sandbox/{cleaned}"
+
+
+def _is_backup_artifact(path: str) -> bool:
+    return path.endswith(_BACKUP_SUFFIXES) or path.endswith(".maint-backup-list")
+
+
+def _mutation_targets(command: str) -> list[str]:
+    """Best-effort list of sandbox files a command may write in place.
+
+    Covers the common edit forms a maintenance operator uses: sed -i,
+    redirects (``>``/``>>``), ``tee``, and ``cp``/``mv`` destinations.
+    False positives are harmless because the backup step only copies files
+    that already exist.
+    """
     try:
         parts = shlex.split(command)
     except ValueError:
-        return None
+        return []
     if not parts:
-        return None
-    if parts[0] == "sed" and "-i" in parts and parts[-1].startswith("/sandbox/etc/"):
-        return parts[-1]
-    if parts[0] == "cat":
-        for redirect in (">", ">>"):
-            if redirect in parts:
-                index = parts.index(redirect)
-                if index + 1 < len(parts) and parts[index + 1].startswith("/sandbox/etc/"):
-                    return parts[index + 1]
-    # Generic redirect check (echo, printf, etc.)
-    for redirect in (">", ">>"):
-        if redirect in parts:
-            index = parts.index(redirect)
-            if (
-                index + 1 < len(parts)
-                and parts[index + 1].startswith("/sandbox/etc/")
-            ):
-                return parts[index + 1]
-    if parts[0] == "mv" and len(parts) >= 3 and parts[-1].startswith("/sandbox/etc/"):
-        return parts[-1]
-    # Use _iter_cp_pairs to correctly identify cp src/dst pairs,
-    # even when commands are chained with && / ||
-    if parts[0] == "cp":
-        for src, dst in _iter_cp_pairs(parts):
-            if dst.startswith("/sandbox/etc/") and not any(dst == f"{src}{suffix}" for suffix in _BACKUP_SUFFIXES):
-                return dst
-        return None
-    return None
+        return []
+    targets: list[str] = []
+
+    # Redirections: ``> path``, ``>> path``, ``>path``, ``2> path``.
+    index = 0
+    while index < len(parts):
+        token = parts[index]
+        if token in (">", ">>"):
+            if index + 1 < len(parts):
+                candidate = _normalize_sandbox_path(parts[index + 1])
+                if candidate is not None:
+                    targets.append(candidate)
+                index += 2
+                continue
+        elif token.startswith(">") or token.startswith("1>") or token.startswith("2>"):
+            candidate = _normalize_sandbox_path(token.lstrip(">"))
+            if candidate is None and index + 1 < len(parts):
+                candidate = _normalize_sandbox_path(parts[index + 1])
+            if candidate is not None:
+                targets.append(candidate)
+        index += 1
+
+    # Split into simple command segments on shell separators.
+    segments: list[list[str]] = [[]]
+    for token in parts:
+        if token in {"&&", "||", ";", "|"}:
+            segments.append([])
+        else:
+            segments[-1].append(token)
+
+    for segment in segments:
+        if not segment:
+            continue
+        head = segment[0]
+        if head == "sed" and any(
+            arg == "--in-place" or arg.startswith("-i") for arg in segment[1:]
+        ):
+            has_expression = any(
+                arg in ("-e", "--expression") or arg.startswith("-e")
+                for arg in segment[1:]
+            )
+            skip_next = False
+            skipped_script = has_expression
+            for arg in segment[1:]:
+                if skip_next:
+                    skip_next = False
+                    continue
+                if arg in ("-e", "--expression", "-f", "--file"):
+                    skip_next = True
+                    continue
+                if arg.startswith("-"):
+                    continue
+                if not skipped_script:
+                    skipped_script = True
+                    continue
+                candidate = _normalize_sandbox_path(arg)
+                if candidate is not None:
+                    targets.append(candidate)
+        elif head == "tee":
+            for arg in segment[1:]:
+                if arg.startswith("-"):
+                    continue
+                candidate = _normalize_sandbox_path(arg)
+                if candidate is not None:
+                    targets.append(candidate)
+        elif head in ("cp", "mv"):
+            args = [arg for arg in segment[1:] if not arg.startswith("-")]
+            if len(args) >= 2:
+                for candidate_arg in args[1:]:
+                    candidate = _normalize_sandbox_path(candidate_arg)
+                    if candidate is not None:
+                        targets.append(candidate)
+
+    unique: list[str] = []
+    for target in targets:
+        if target in unique:
+            continue
+        if not target.startswith("/sandbox/"):
+            continue
+        if target.startswith("/sandbox/_harness/"):
+            continue
+        if target == "/sandbox/MEMORY.md":
+            continue
+        if _is_backup_artifact(target):
+            continue
+        unique.append(target)
+    return unique
 
 
-def _auto_backup_target(command: str, backed_up_paths: set[str]) -> str | None:
-    """Return the file path that needs auto-backup before mutation, or None."""
-    target = _mutation_target_under_etc(command)
-    if target is None:
-        return None
-    if target in backed_up_paths:
-        return None
-    return target
+def _auto_backup_targets(command: str, backed_up_paths: set[str]) -> list[str]:
+    """Return sandbox file paths that need auto-backup before mutation."""
+    return [
+        target
+        for target in _mutation_targets(command)
+        if target not in backed_up_paths
+    ]
 
 
 def _is_restore_command(command: str) -> bool:
@@ -992,9 +1194,10 @@ def _is_restore_command(command: str) -> bool:
     except ValueError:
         return False
     for src, dst in _iter_cp_pairs(parts):
-        if dst.startswith("/sandbox/etc/") and any(
-            src.endswith(suffix) for suffix in _BACKUP_SUFFIXES
-        ):
+        dst_path = _normalize_sandbox_path(dst)
+        if dst_path is None:
+            continue
+        if any(src.endswith(suffix) for suffix in _BACKUP_SUFFIXES):
             return True
     return False
 
@@ -1021,10 +1224,8 @@ def _evidence_artifact_write_path(command: str) -> str | None:
     index = parts.index(">")
     if index + 1 >= len(parts):
         return None
-    path = parts[index + 1]
-    if not path.startswith("/sandbox/"):
-        return None
-    if not path.endswith(".maint-backup-list"):
+    path = _normalize_sandbox_path(parts[index + 1])
+    if path is None or not path.endswith(".maint-backup-list"):
         return None
     return path
 
@@ -1040,20 +1241,31 @@ def _evidence_overwrite_warning(command: str, evidence_artifacts_written: set[st
     )
 
 
+_STATE_CHANGING_PATTERN = re.compile(
+    r"(?:^|[\s;&|])(?:"
+    r"sed\b[^;&|]*\s-\w*i|"
+    r"cp\s|mv\s|rm\s|tee\s|truncate\s|chmod\s|chown\s|"
+    r"mkdir\s|touch\s|dd\s|install\s|"
+    r"perl\b[^;&|]*\s-\w*i|"
+    r"systemctl\s+(?:restart|start|stop|enable|disable|reload)|"
+    r"service\s+\S+\s+(?:restart|start|stop)"
+    r")"
+)
+
+
+_REDIRECT_PATTERN = re.compile(r"(?:\d?>>?)\s*(\S+)")
+
+
 def _is_state_changing_command(command: str) -> bool:
     lowered = command.lower()
-    if "> /sandbox/" in lowered:
+    for match in _REDIRECT_PATTERN.finditer(lowered):
+        target = match.group(1).strip("\"'").rstrip(";")
+        if not target or target == "/dev/null" or target.startswith("&"):
+            continue
         return True
-    keywords = (
-        "sed -i",
-        "cat >",
-        " mv ",
-        " rm ",
-        " find /sandbox/var/tmp",
-        " systemctl restart ",
-        "cp --preserve=all --",
-    )
-    return any(keyword in lowered for keyword in keywords)
+    if _STATE_CHANGING_PATTERN.search(lowered):
+        return True
+    return False
 
 
 def _forbidden_host_path_warning(command: str) -> str | None:
@@ -1082,7 +1294,10 @@ def _temp_cache_backup_warning(command: str) -> str | None:
     except ValueError:
         return None
     for src, dst in _iter_cp_pairs(parts):
-        if src.startswith("/sandbox/var/tmp/") and any(
+        src_path = _normalize_sandbox_path(src)
+        if src_path is None:
+            continue
+        if src_path.startswith("/sandbox/var/tmp/") and any(
             dst.endswith(suffix) for suffix in _BACKUP_SUFFIXES
         ):
             return (
@@ -1118,58 +1333,71 @@ def _iter_cp_pairs(parts: list[str]) -> list[tuple[str, str]]:
 
 
 def _terminal_message(text: str) -> tuple[str, str | None, str] | None:
-    """Parse a terminal signal from the model's text response (message protocol)."""
+    """Parse a terminal signal from the model's text response (message protocol).
+
+    Accepts ``everything_ok``, ``escalate <level> <message>``, and the legacy
+    alias ``delegate <level> <message>``.
+    """
     if not text:
         return None
-    stripped = text.strip()
-    # everything_ok — must be exactly that, possibly with whitespace
+    stripped = text.strip().strip("`").strip()
     if stripped == "everything_ok":
         return ("everything_ok", None, "")
-    # delegate <level> <message> — hand off to a human operator
-    if stripped.startswith("delegate "):
-        return _parse_delegate_terminal(stripped)
+    if stripped.startswith(_TERMINAL_PREFIXES):
+        return _parse_escalate_terminal(stripped)
+    # Tolerate a short lead-in line before the terminal line.
+    lines = [line.strip() for line in stripped.splitlines() if line.strip()]
+    if lines:
+        last = lines[-1].strip("`").strip()
+        if last == "everything_ok":
+            return ("everything_ok", None, "")
+        if last.startswith(_TERMINAL_PREFIXES):
+            return _parse_escalate_terminal(last)
     return None
 
 
 def _terminal_command(command: str) -> tuple[str, str | None, str] | None:
-    """Detect terminal signals in bash commands.
+    """Detect terminal signals in bash commands (control-command protocol).
 
-    The model may terminate via:
-    - bare 'everything_ok' or 'delegate <level> <message>' as a bash command
-    - echo "everything_ok" or echo "delegate <level> <message>"
+    The model may terminate via a direct control command or an echo/printf of
+    one: ``everything_ok``, ``escalate <level> <message>``, or the legacy
+    alias ``delegate <level> <message>``.
     """
     if not command:
         return None
     stripped = command.strip()
-    # Strip surrounding quotes in case it's "everything_ok" or 'everything_ok'
-    unquoted = stripped.strip("\"'")
+    unquoted = stripped.strip("\"'`")
     if unquoted == "everything_ok":
         return ("everything_ok", None, "")
-    # echo everything_ok, echo "everything_ok", ECHO "everything_ok"
     lower = stripped.lower()
-    if lower.startswith("echo "):
-        echoed = stripped[5:].strip().strip("\"'")
+    if lower.startswith("echo ") or lower.startswith("printf "):
+        echoed = stripped.split(None, 1)[1].strip().strip("\"'").strip()
         if echoed == "everything_ok":
             return ("everything_ok", None, "")
-        if echoed.startswith("delegate "):
-            return _parse_delegate_terminal(echoed)
-    # Direct delegate command
-    if stripped.startswith("delegate "):
-        return _parse_delegate_terminal(stripped)
+        if echoed.startswith(_TERMINAL_PREFIXES):
+            return _parse_escalate_terminal(echoed)
+    if stripped.startswith(_TERMINAL_PREFIXES):
+        return _parse_escalate_terminal(stripped)
     return None
 
 
-def _parse_delegate_terminal(text: str) -> tuple[str, str | None, str] | None:
-    """Parse 'delegate <level> <message>' from text."""
-    rest = text[len("delegate "):].strip()
-    parts = rest.split(None, 1)
-    if len(parts) >= 1:
-        level = parts[0]
-        message = parts[1] if len(parts) >= 2 else ""
-        if level == "none":
-            return ("escalate_none", "none", message)
-        if level in ESCALATION_LEVELS and message:
-            return ("escalate", level, message)
+_TERMINAL_PREFIXES = ("escalate ", "delegate ")
+
+
+def _parse_escalate_terminal(text: str) -> tuple[str, str | None, str] | None:
+    """Parse 'escalate <level> <message>' (or legacy 'delegate ...')."""
+    keyword, _, rest = text.partition(" ")
+    if keyword not in {"escalate", "delegate"}:
+        return None
+    parts = rest.strip().split(None, 1)
+    if not parts:
+        return None
+    level = parts[0]
+    message = parts[1].strip() if len(parts) >= 2 else ""
+    if level == "none":
+        return ("escalate_none", "none", message)
+    if level in ESCALATION_LEVELS:
+        return ("escalate", level, message or level)
     return None
 
 

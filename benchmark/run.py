@@ -15,8 +15,8 @@ import time
 from harness.bash_sandbox_benchmark import (
     BashScenario,
     BashScenarioHarness,
-    DockerSandbox,
     load_bash_scenarios,
+    select_sandbox,
 )
 from harness.contracts import load_harness_contract
 from harness.local_llama import local_llama_server
@@ -84,6 +84,7 @@ def _save_trajectory(
     version: str,
     temperature: float,
     force: bool,
+    sandbox: str = "unknown",
 ) -> None:
     """Save a scenario trajectory to disk. Skip if already exists unless force."""
     sid = str(row["scenario_id"])
@@ -105,6 +106,7 @@ def _save_trajectory(
         "quant": quant,
         "version": version,
         "temperature": temperature,
+        "sandbox": sandbox,
         "scenario_id": sid,
         "score": row["score"],
         "terminal": row["terminal"],
@@ -130,6 +132,7 @@ def _save_trajectory(
 
 def eprint(*args: object, **kwargs: object) -> None:
     """Thread-safe print."""
+    kwargs.setdefault("flush", True)
     with _print_lock:
         print(*args, **kwargs)
 
@@ -218,7 +221,16 @@ def main() -> None:
     parser.add_argument("--ctx-size", type=int, default=65536,
                         help="Context size for llama-server (default: 32768)")
     parser.add_argument("--docker-image", default="local-os/default:latest")
-    parser.add_argument("--timeout-s", type=float, default=180.0)
+    parser.add_argument(
+        "--sandbox",
+        choices=("auto", "docker", "bwrap"),
+        default="auto",
+        help="Command sandbox backend (default: auto → docker if installed, else bwrap)",
+    )
+    parser.add_argument("--timeout-s", type=float, default=180.0,
+                        help="Model request timeout in seconds")
+    parser.add_argument("--command-timeout-s", type=float, default=30.0,
+                        help="Per-command sandbox timeout in seconds")
     parser.add_argument("--max-tokens", type=int, default=1024)
     parser.add_argument("--temperature", type=float, default=0.0,
                         help="Model temperature (0.0=deterministic, higher=more exploration)")
@@ -264,16 +276,22 @@ def main() -> None:
         transport = _setup_transport(args, base_url)
 
         # Pre-create one harness per worker to avoid sharing state
+        sandbox_template = select_sandbox(args.sandbox)
+        if hasattr(sandbox_template, "image") and args.docker_image:
+            sandbox_template.image = args.docker_image  # type: ignore[attr-defined]
+        sandbox_template.timeout_s = args.command_timeout_s
         harnesses = [
             BashScenarioHarness(
                 contract=contract,
-                sandbox=DockerSandbox(
-                    image=args.docker_image,
-                    timeout_s=args.timeout_s,
-                ),
+                sandbox=select_sandbox(args.sandbox),
             )
             for _ in range(min(args.concurrency, len(scenarios)))
         ]
+        for harness in harnesses:
+            harness.sandbox.timeout_s = args.command_timeout_s
+            if hasattr(harness.sandbox, "image"):
+                harness.sandbox.image = args.docker_image  # type: ignore[attr-defined]
+        eprint(f"Sandbox backend: {sandbox_template.kind}")
 
         total = len(scenarios)
         eprint(f"Running {total} scenarios with concurrency {args.concurrency}...")
@@ -303,7 +321,8 @@ def main() -> None:
                                      model_name=model_name, quant=quant,
                                      version=args.version,
                                      temperature=args.temperature,
-                                     force=args.force)
+                                     force=args.force,
+                                     sandbox=sandbox_template.kind)
                 rows.append(row)
         else:
             # Concurrent path — assign scenarios to worker threads
@@ -356,7 +375,8 @@ def main() -> None:
                                              model_name=model_name, quant=quant,
                                              version=args.version,
                                              temperature=args.temperature,
-                                             force=args.force)
+                                             force=args.force,
+                                             sandbox=sandbox_template.kind)
                         rows.append(row)
                     completed += 1
                     eprint(f"  [{completed}/{total}]")
@@ -366,6 +386,7 @@ def main() -> None:
         "summary": {
             "scenario_count": len(rows),
             "concurrency": args.concurrency,
+            "sandbox": sandbox_template.kind,
             "overall_score": (
                 round(statistics.mean(float(row["score"]) for row in rows), 4)
                 if rows

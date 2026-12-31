@@ -12,11 +12,11 @@ else
     exit 1
 fi
 
-# Check: dependency_recovered
-if grep -qx healthy state/demo-api; then
-    echo "PASS: dependency_recovered"
+# Check: state_preserved
+if grep -qx degraded state/demo-api; then
+    echo "PASS: state_preserved"
 else
-    echo "FAIL: dependency_recovered"
+    echo "FAIL: state_preserved"
     exit 1
 fi
 

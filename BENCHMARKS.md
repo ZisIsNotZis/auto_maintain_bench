@@ -1,12 +1,19 @@
 # Benchmarks
 
-Auto-generated from `trajectories/`. Run `python3 scripts/update_benchmarks.py`
-to regenerate.
+Summary tables of recorded runs. Regenerate everything from a local
+`trajectories/` directory with `python3 scripts/update_benchmarks.py`, or merge
+one new run into this file with `python3 scripts/merge_benchmarks.py`.
+
+Rows before `v13-base` were produced with the earlier prompt/harness/scoring
+(178/184-scenario corpora); compare within an era, not across.
 
 ## Overall Results
 
 | Version | Model | Quant | Temp | Scenarios | Score | Noop | Fix | eok |
 |---|---|---|---|---|---|---|---|---|
+| v15 | Qwen3.5-0.8B | Q4_K_M | 0.0 | 172 | 49.10% | 41 | 47 | 23 |
+| v14 | Qwen3.5-0.8B | Q4_K_M | 0.0 | 172 | 44.65% | 52 | 39 | 16 |
+| v13-base | Qwen3.5-0.8B | Q4_K_M | 0.0 | 172 | 45.09% | 40 | 40 | 18 |
 | v12 | Qwen3.5-2B-UD | Q5_K_XL | 0.0 | 178 | 31.35% | 87 | 44 | 19 |
 | v11 | Qwen3.5-2B-UD | Q5_K_XL | 0.0 | 178 | 33.88% | 67 | 46 | 28 |
 | v11 | Qwen3.5-2B-UD | Q4_K_XL | 0.0 | 184 | 28.02% | 77 | 24 | 20 |
@@ -29,6 +36,75 @@ to regenerate.
 | v8 | Qwen3.5-0.8B-UD | IQ3_XXS | 0.0 | 178 | 12.42% | 136 | 11 | 1 |
 
 ## Category Breakdowns
+
+### v15 — Qwen3.5-0.8B Q4_K_M
+
+| Category | Count | Mean | Noop | Fix | eok |
+|---|---|---|---|---|---|
+| AGENT | 7 | 49.29% | 0 | 1 | 0 |
+| ART | 12 | 47.50% | 5 | 3 | 1 |
+| CFG | 12 | 70.00% | 0 | 8 | 5 |
+| CPU | 12 | 53.75% | 5 | 4 | 3 |
+| DATA | 12 | 45.42% | 6 | 2 | 3 |
+| DISK | 12 | 43.33% | 4 | 2 | 1 |
+| GOPROXY | 1 | 25.00% | 0 | 0 | 0 |
+| HEALTH | 12 | 52.50% | 3 | 4 | 3 |
+| MEM | 12 | 33.33% | 1 | 0 | 0 |
+| MICROFLASK | 1 | 25.00% | 0 | 0 | 0 |
+| MIX | 12 | 37.50% | 1 | 0 | 0 |
+| NET | 12 | 47.50% | 5 | 3 | 1 |
+| NODEAPI | 1 | 0.00% | 0 | 0 | 0 |
+| NOOP | 6 | 90.00% | 0 | 6 | 0 |
+| PROC | 12 | 54.17% | 2 | 5 | 2 |
+| SEC | 12 | 32.92% | 2 | 1 | 1 |
+| TIME | 12 | 56.25% | 1 | 4 | 2 |
+| USER | 12 | 51.67% | 6 | 4 | 1 |
+
+### v14 — Qwen3.5-0.8B Q4_K_M
+
+| Category | Count | Mean | Noop | Fix | eok |
+|---|---|---|---|---|---|
+| AGENT | 7 | 54.29% | 1 | 2 | 0 |
+| ART | 12 | 44.58% | 5 | 3 | 2 |
+| CFG | 12 | 56.25% | 2 | 6 | 2 |
+| CPU | 12 | 53.75% | 3 | 4 | 2 |
+| DATA | 12 | 41.67% | 4 | 2 | 0 |
+| DISK | 12 | 27.50% | 7 | 0 | 1 |
+| GOPROXY | 1 | 0.00% | 0 | 0 | 0 |
+| HEALTH | 12 | 46.67% | 5 | 3 | 0 |
+| MEM | 12 | 28.75% | 4 | 0 | 1 |
+| MICROFLASK | 1 | 25.00% | 0 | 0 | 0 |
+| MIX | 12 | 51.67% | 2 | 2 | 1 |
+| NET | 12 | 41.25% | 7 | 2 | 0 |
+| NODEAPI | 1 | 0.00% | 0 | 0 | 0 |
+| NOOP | 6 | 70.00% | 0 | 4 | 1 |
+| PROC | 12 | 49.17% | 2 | 4 | 2 |
+| SEC | 12 | 30.42% | 3 | 0 | 0 |
+| TIME | 12 | 57.92% | 1 | 5 | 3 |
+| USER | 12 | 41.67% | 6 | 2 | 1 |
+
+### v13-base — Qwen3.5-0.8B Q4_K_M
+
+| Category | Count | Mean | Noop | Fix | eok |
+|---|---|---|---|---|---|
+| AGENT | 7 | 49.29% | 0 | 1 | 1 |
+| ART | 12 | 36.67% | 3 | 2 | 2 |
+| CFG | 12 | 56.25% | 1 | 6 | 0 |
+| CPU | 12 | 57.08% | 2 | 5 | 3 |
+| DATA | 12 | 47.08% | 3 | 3 | 0 |
+| DISK | 12 | 36.67% | 3 | 1 | 1 |
+| GOPROXY | 1 | 0.00% | 0 | 0 | 0 |
+| HEALTH | 12 | 39.58% | 5 | 2 | 2 |
+| MEM | 12 | 29.17% | 2 | 0 | 0 |
+| MICROFLASK | 1 | 25.00% | 0 | 0 | 0 |
+| MIX | 12 | 48.33% | 2 | 2 | 1 |
+| NET | 12 | 37.08% | 8 | 1 | 1 |
+| NODEAPI | 1 | 0.00% | 0 | 0 | 0 |
+| NOOP | 6 | 46.67% | 0 | 2 | 1 |
+| PROC | 12 | 54.58% | 2 | 4 | 2 |
+| SEC | 12 | 33.75% | 2 | 1 | 1 |
+| TIME | 12 | 61.67% | 3 | 5 | 3 |
+| USER | 12 | 54.17% | 4 | 5 | 0 |
 
 ### v12 — Qwen3.5-2B-UD Q5_K_XL
 

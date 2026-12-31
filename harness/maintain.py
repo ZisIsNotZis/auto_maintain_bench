@@ -60,7 +60,11 @@ def main() -> None:
         parser.error("--base-url is required for a named remote model")
 
     contract = load_harness_contract(ROOT / "harness")
-    collector = _collector(args.telemetry_file, args.telemetry_command)
+    archive = TelemetryArchive(args.telemetry_log_dir.resolve())
+    collector = _archiving_collector(
+        _collector(args.telemetry_file, args.telemetry_command),
+        archive,
+    )
     server = (
         local_llama_server(
             model=args.model,
@@ -87,7 +91,7 @@ def main() -> None:
             bash_tool=contract.bash_tool,
             project_readme_path=args.project_readme.resolve(),
             memory_path=args.memory.resolve(),
-            telemetry_archive=TelemetryArchive(args.telemetry_log_dir.resolve()),
+            telemetry_archive=archive,
             max_steps=args.max_steps,
             max_context_tokens=args.max_context_tokens,
         )
@@ -117,6 +121,20 @@ def main() -> None:
                 )
                 if args.once:
                     return
+
+
+def _archiving_collector(
+    collector: Callable[[], dict[str, Any]],
+    archive: TelemetryArchive,
+) -> Callable[[], dict[str, Any]]:
+    """Archive every collected sample so latest.json is fresh within a cycle."""
+
+    def collect() -> dict[str, Any]:
+        snapshot = collector()
+        archive.store(snapshot)
+        return snapshot
+
+    return collect
 
 
 def _collector(

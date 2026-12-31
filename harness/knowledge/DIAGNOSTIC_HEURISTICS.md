@@ -5,9 +5,10 @@
 1. Start from the telemetry. Identify the exact error signal: service state, health status, stderr traceback, event severity, resource pressure.
 2. Read the file at the line number the error points to. Do NOT guess the fix from the filename alone.
 3. Trace the error backward: what causes this line to produce this error? Is it a config value? A missing dependency? A logic bug? An external condition?
-4. Form a hypothesis: "If I change X to Y, the error should disappear because Z. This change will NOT break anything else because..."
-5. **Check side effects**: Before applying the fix, think: does this change affect other parts of the system? Is Y a reasonable value, or does it create a new problem (e.g., setting a limit to 0 = unlimited, setting a timeout too high = hung connections)?
-6. Test the hypothesis with one targeted edit. Verify. Restart.
+4. If the error message does not name the accepted value, read the project's validation/startup script (for example `state/restart-check.sh`, `bin/systemctl`, or the healthcheck command) — it checks the exact condition the service needs.
+5. Form a hypothesis: "If I change X to Y, the error should disappear because Z. This change will NOT break anything else because..."
+6. **Check side effects**: Before applying the fix, think: does this change affect other parts of the system? Is Y a reasonable value, or does it create a new problem (e.g., setting a limit to 0 = unlimited, setting a timeout too high = hung connections)?
+7. Test the hypothesis with one targeted edit. Verify. Restart.
 
 ## Symptom-to-Cause Map
 

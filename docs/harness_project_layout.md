@@ -12,7 +12,9 @@ Hard rule: benchmark layer must not own prompts. `PROMPT.md` belongs to the harn
 
 ## 2. Current implementation snapshot
 
-The current repo already has direct-model maintenance loop and deterministic benchmark harness, but full boundary migration to the target layout is still in progress.
+The layer split is complete: scenarios carry no prompts, the harness owns
+`PROMPT.md` and the loop, and the benchmark layer only orchestrates and scores.
+The benchmark runner supports two sandbox backends (`docker`, `bwrap`).
 
 ## 3. Runtime architecture
 
@@ -41,19 +43,19 @@ Every cycle is a new chat:
 2. project README + MEMORY + current telemetry (user message)
 3. assistant emits exactly one native `bash` tool call per turn
 
-Terminal controls: `everything_ok` / `escalate ...`.
+Terminal controls: `everything_ok` / `escalate <level> <message>` / `escalate none <id>` (legacy alias `delegate`).
 
 ## 5. Canonical scenario directory contract
 
 ```text
 scenarios/<category>/<ID>/
   scenario.json        # telemetry + checks + allowed_changes metadata
-  scoring.json         # scoring plan (max class, hierarchy weights)
+  scoring.json         # historical scoring metadata (documentation only)
   DESIGN.md            # maintainer design notes
   src/                 # standalone buggy project fixture
     README.md          # project-facing context shown to the agent
     ...project files...
-  tests/               # hidden validator scripts
+  tests/               # hidden validator scripts (never materialized in /sandbox; streamed via stdin)
     test_fix.sh        # fix verification
     test_regression.sh # regression prevention
     test_durability.sh # durability/persistence

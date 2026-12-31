@@ -1,3 +1,7 @@
+> Historical brainstorm notes (2026, pre-v13). Numbers such as 178
+> scenarios and the old scoring values are historical, not current facts;
+> see `AGENTS.md`, `BENCHMARKS.md` and `docs/design.md` for current state.
+
 Brainstorm: Making the Whole Project Better
 
 Scenarios

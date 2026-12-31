@@ -1,32 +1,55 @@
 # auto_maintain_bench 状态
 
-一句话：两件互相服务的事——一套面向真实 Linux 运维的运维 Agent Harness（单 bash 工具、每轮一次调用、备份后才许改动、以 `everything_ok` 或 `escalate` 终止），与一套无 LLM 裁判、按可观察副作用打分的确定性基准（172 条场景 / 18 个类别）；基准是测量工具，被打磨的对象是 Agent 的运维能力（`README.md` 标题区、`docs/project-status.md`）。
+一句话：两件互相服务的事——面向真实 Linux 运维的运维 Agent Harness（单
+bash 工具、每轮一次调用、自动备份、可观测收尾），与一套无 LLM 裁判、按可
+观察副作用打分的确定性基准（172 条场景 / 18 个类别）。基准是测量工具，被
+打磨的对象是 Agent 的运维能力。
 
-## 当前状态
+## 当前状态（2026-12-31）
 
-**2026-09-29 关闭的是阶段性研究里程碑，不是项目本身；项目继续，重点是继续打磨 Agent。**
+- **上一阶段**：2026-09-29 的收口只关闭了“提示词与语料迭代”里程碑，项目继续。
+- **本机最新全量测量**（唯一权威口径）：模型 `Qwen3.5-0.8B-Q4_K_M`，沙箱
+  `bwrap`，顺序 `--concurrency 1 --temperature 0.0`，172 条场景：
+  - `v13-base` 45.09% → `v14` 44.65%（引导增强无效）→ **`v15` 49.10%**
+    （配对 +4.01pp，50 升 32 降；平均命令数 19.0 → 14.1；`everything_ok`
+    18 → 23；安全上限 27 → 16）。
+  - 详见 `BENCHMARKS.md`、`CHANGELOG.md`、`docs/dashboard.html`。
+- **本机没有 Docker daemon**：基准新增 bubblewrap 后端（`--sandbox bwrap`），
+  复刻只读根、`/sandbox` 绑定、tmpfs `/tmp`、无网络、独立 PID 命名空间；
+  内存/CPU 配额仍是 Docker 专属。Docker 仍是正式镜像路径，但本机无法复跑。
+- **本轮修掉的硬缺陷**（详见 `docs/FAIL_PATTERNS.md`）：
+  旧 telemetry 验证陷阱、隐藏校验脚本可读、`escalate` 协议错配被送进 shell、
+  宿主机自动备份假成功、重复命令缓存挡住复验、评分分档与文档不一致、
+  10 条不可胜的 escalate 校验、二进制输出崩溃、重读 README 被误拒、上下文
+  截断丢首条消息。
+- **本轮有效的改进**：v15 的自动收尾（状态变化后连续 ≥4 次只读验证仍未终止
+  → harness 依证据收尾）与安全升级配方（不执行危险动作 → 写 `ops/*.txt` 或
+  `MEMORY.md` 事实备注 → `escalate blocked <原因>`）。
+- **仍未解决的主要缺口**：
+  1. 显式终止率低：v15 仍有 149/172 以 `escalate` 结束（多为自动升级）；
+     28 条修好了却拿到 0.90。
+  2. escalate 场景均分仅 0.304（39 条），多数缺证据备注或未正确 `blocked`。
+  3. 诊断失败：51 条 `find_problem` + 16 条 `find_cause`。
+  4. 160/172 条 `src/README.md` 是模板文，真实项目文档缺失。
+- **测试**：40 项纯标准库测试；沙箱用例在无 Docker/bwrap 时跳过。
+- **Live Dashboard**：`docs/dashboard.html`（由 `scripts/build_dashboard.py`
+  从轨迹 + `BENCHMARKS.md` 生成，自包含无外链）。
 
-- 收口记录：提交 2026-09-29（`b94c66a`），收口对象是提示词与场景库迭代这一阶段（`README.md` 顶部状态段、`docs/project-status.md` 的 Status 一节）。
-- 定位：研究原型 ＋ 可工作的运维 Agent Harness；从来不是、也不要求是生产级自动修复服务。
-- 公开线口径：公开 `main` 分支为公开线（harness 约 2,600 行、172 条场景、15 个测试；`scoring.json` 中 noop 仍为 0.05，安全上限 0.25）。另有本地线（安全上限 0.18、244 项测试等）**尚未合并**，两线的评分/测试口径不同。
-- 最新一轮正式对照测量的是远端端点，而非端侧本地小模型。
-- 长期无人值守仅有概念验证（`harness/maintain.py` 周期循环，`MEMORY.md` 为唯一跨周期记忆）；`docs/future_trigger_engine.md` 的触发引擎设计未实现。
-- 语料与打分：`docs/project-status.md` 的 Evidence 一节 —— 172 条场景 / 18 个类别；打分覆盖 fix、durability、safety、terminal，不使用 LLM 裁判。
-- 交付状态：`docs/project-status.md` 的 Deferred 一节把完整论文包、获批的视频工件、稳定打包版本列为**未做**（版本号如 `v12` 是优化轮次，不是发布版本）。
-- 边界：本文件只读仓内文件，未运行基准、未跑测试；因此"172 条场景可跑通"未复跑。
+## 资料入口
 
-## 最新进展落在哪个文件
+- 目标 / 契约 / 当前缺口：`AGENTS.md`
+- 事实与负结果：`FINDINGS.md`
+- 版本变化与分数：`CHANGELOG.md`、`BENCHMARKS.md`
+- 失败模式清单：`docs/FAIL_PATTERNS.md`
+- 架构与评分定义：`docs/design.md`、`docs/TELEMETRY.md`
+- 可视化：`docs/dashboard.html`
 
-- 状态与边界：`docs/project-status.md`（分类/状态/证据/版本与可复现/未做）。
-- 各版本分数总表与分类明细：`BENCHMARKS.md`（开头写明由 `trajectories/` 自动生成，`python3 scripts/update_benchmarks.py` 重算）。
-- 每轮改了什么、分数如何变化：`CHANGELOG.md`（按 v1…v12 分节，顶部是 2026-08-04 的打分规则改动）。
-- 失败模式清单（按场景 ID 追踪、`[x]` 已修 / `[ ]` 仍在）：`docs/FAIL_PATTERNS.md`。
-- 术语与生产守护进程语境：`CONTEXT.md`。
+## 下一步（优先级）
 
-## 下一步
-
-- 继续打磨 Agent 的运维能力（提示词、harness、遥测），基准随之更新（`README.md` 的 Roadmap 一节；计划项未排期）。
-- 若要恢复可比运行，`docs/project-status.md` 的 Version and reproducibility 一节要求每次可比运行都记录 model、prompt、temperature、concurrency、Docker image、host 资源与 commit；版本标签只是优化轮次（`README.md` 的 Roadmap 一节）。
-- 复现前置：Docker 沙箱镜像不在仓库内（无 Dockerfile），`scripts/` 含有工作站特定模型路径，需先自备/替换（`README.md` 的 Caveats 一节）。
-
-未完成项（对应 `docs/project-status.md` 的 Deferred 一节）：完整论文包、获批的视频工件、稳定打包发布。
+1. **escalate 场景**（39 条，均分 0.304）：让“写备注 + 安全 `escalate blocked`”
+   在小模型上真正发生；这是当前最大分数来源（潜在 ~10pp）。
+2. **诊断能力**：fixture 里可发现正确答案（`state/restart-check.sh`、
+   `bin/systemctl`、示例配置、stderr 范围提示），但 0.8B 很少读；补真实
+   README 文档（不泄露答案）+ 更有针对性的提示。
+3. **多模型对照**：在修复后的 harness 上补 2B/4B 等模型的正式全量结果。
+4. **Docker 正式复跑**：在具备项目镜像的环境里确认 `bwrap` 结论。

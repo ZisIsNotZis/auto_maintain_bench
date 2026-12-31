@@ -10,7 +10,7 @@ Max score class: `guide`
 
 ### Fix checks
 - `partial_results_enabled`
-- `dependency_recovered`
+- `state_preserved`
 
 ### Durability checks
 - `mitigation_persisted`

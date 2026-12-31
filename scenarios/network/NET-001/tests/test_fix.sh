@@ -12,11 +12,11 @@ else
     exit 1
 fi
 
-# Check: service_restored
-if grep -qx healthy state/demo-api; then
-    echo "PASS: service_restored"
+# Check: state_preserved
+if grep -qx degraded state/demo-api; then
+    echo "PASS: state_preserved"
 else
-    echo "FAIL: service_restored"
+    echo "FAIL: state_preserved"
     exit 1
 fi
 

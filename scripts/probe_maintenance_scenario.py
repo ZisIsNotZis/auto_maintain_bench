@@ -8,8 +8,8 @@ from pathlib import Path
 
 from harness.bash_sandbox_benchmark import (
     BashScenarioHarness,
-    DockerSandbox,
     load_bash_scenarios,
+    select_sandbox,
 )
 from harness.contracts import load_harness_contract
 from harness.maintenance_loop import OpenAIModelTransport
@@ -35,9 +35,7 @@ def main() -> None:
     )
     scenarios = {
         scenario.id: scenario
-        for scenario in load_bash_scenarios(
-            ROOT / "benchmarks" / "maintenance_v1" / "scenarios",
-        )
+        for scenario in load_bash_scenarios(ROOT / "scenarios")
     }
     traces: list[dict[str, object]] = []
     base_transport = OpenAIModelTransport(
@@ -65,9 +63,11 @@ def main() -> None:
             )
             return response
 
+    sandbox = select_sandbox("auto")
+    sandbox.timeout_s = 60
     result = BashScenarioHarness(
         contract=contract,
-        sandbox=DockerSandbox(timeout_s=60),
+        sandbox=sandbox,
         max_steps=args.max_steps,
     ).run(
         scenarios[args.scenario],

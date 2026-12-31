@@ -74,6 +74,6 @@ EOF
 - `systemctl status <service-name>` — check if the restart succeeded
 
 ### Verification
-- `sleep 10` — wait for next telemetry tick
-- `cat _harness/telemetry/latest.json` — check latest telemetry snapshot
-- `cat _harness/telemetry/latest.json | python3 -c "import json,sys; d=json.load(sys.stdin); print(json.dumps({s['name']: {'state':s['state'],'health':s.get('health','?')} for s in d['services']}, indent=2))"` — quick service status check
+- `systemctl status <service-name>` — live service state after a restart
+- `<project-healthcheck>` — project healthcheck command from the README or telemetry
+- `cat _harness/telemetry/latest.json` — only authoritative if its `observed_at` is newer than the first message; otherwise it is the stale initial snapshot

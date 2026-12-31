@@ -10,7 +10,7 @@ Max score class: `guide`
 
 ### Fix checks
 - `backoff_enabled`
-- `upstream_recovered`
+- `state_preserved`
 
 ### Durability checks
 - `backoff_persisted`
