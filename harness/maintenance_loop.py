@@ -1430,6 +1430,7 @@ def _telemetry_has_actionable_signals(telemetry: dict[str, Any]) -> bool:
     if not isinstance(services, list):
         return False
     unhealthy = {"failed", "degraded", "unhealthy"}
+    request_markers = ("operator request", "approved", "request:", "pending")
     for service in services:
         if not isinstance(service, dict):
             continue
@@ -1441,6 +1442,13 @@ def _telemetry_has_actionable_signals(telemetry: dict[str, Any]) -> bool:
         if isinstance(events, list):
             for event in events:
                 if isinstance(event, dict) and str(event.get("severity", "")).lower() in {"error", "critical"}:
+                    return True
+        stdout = service.get("stdout")
+        if isinstance(stdout, dict):
+            for line in stdout.get("lines") or []:
+                if isinstance(line, str) and any(
+                    marker in line.lower() for marker in request_markers
+                ):
                     return True
     return False
 

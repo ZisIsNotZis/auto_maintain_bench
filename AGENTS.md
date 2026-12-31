@@ -53,7 +53,7 @@ stop — or escalate when it should?* The historical best on tiny models was
   Docker contract (read-only root, `/sandbox` bind mount, tmpfs `/tmp`,
   `/sandbox/bin` on PATH, no network, separate PID namespace). CPU/memory
   quotas are Docker-only. Docker remains the formal image-based path.
-- **Tests:** 40 standard-library tests (`python3 -m unittest discover -s tests`).
+- **Tests:** 41 standard-library tests (`python3 -m unittest discover -s tests`).
   Sandbox-dependent tests run when Docker or `bwrap` is available.
 - **Public vs local line:** `main` is the public line. Earlier notes mentioned
   a separate local line (safety cap 0.18, 244 tests) that was never merged and

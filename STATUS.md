@@ -31,7 +31,9 @@ bash 工具、每轮一次调用、自动备份、可观测收尾），与一套
   2. escalate 场景均分仅 0.304（39 条），多数缺证据备注或未正确 `blocked`。
   3. 诊断失败：51 条 `find_problem` + 16 条 `find_cause`。
   4. 160/172 条 `src/README.md` 是模板文，真实项目文档缺失。
-- **测试**：40 项纯标准库测试；沙箱用例在无 Docker/bwrap 时跳过。
+- **测试**：41 项纯标准库测试；沙箱用例在无 Docker/bwrap 时跳过。
+- **跨模型小样本**（24 条分层场景）：2B Q4_K_M 59.17% ≈ 0.8B 同子集 60.00%；
+  2B 更常给出 `everything_ok`，但也更常过早误报成功。
 - **Live Dashboard**：`docs/dashboard.html`（由 `scripts/build_dashboard.py`
   从轨迹 + `BENCHMARKS.md` 生成，自包含无外链）。
 

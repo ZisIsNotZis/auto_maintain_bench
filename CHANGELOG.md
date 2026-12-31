@@ -27,6 +27,17 @@ optimization passes — each may touch prompt, code, telemetry, or scenarios.
    note/response/incident file (or `MEMORY.md`); finish with
    `escalate blocked <reason>` (or `escalate uncertain` for ambiguous asks).
 
+**Follow-up after v15 (small, same day):**
+- `_telemetry_has_actionable_signals` now treats an operator request in service
+  stdout as actionable (it already surfaced in highlights). 17-scenario check:
+  0.500 → 0.509 (neutral overall, but it stops premature `everything_ok` on
+  healthy-service request scenarios from being accepted unopposed).
+- Small cross-model probe (24 stratified scenarios, same harness, bwrap,
+  temp 0, sequential): `Qwen3.5-2B-Q4_K_M` 59.17% vs `Qwen3.5-0.8B-Q4_K_M`
+  60.00% on the same subset (`--version v15-2b-subset`). 2B ended
+  `everything_ok` 11/24 times vs 8/24 for 0.8B but made more premature success
+  calls (ART-001/002, USER-012 → 0.25). Not a full-corpus comparison.
+
 **Files:** `harness/maintenance_loop.py`, `harness/PROMPT.md`,
 `harness/knowledge/ESCALATION_AND_RECOVERY.md`, `tests/test_maintenance_loop.py`.
 

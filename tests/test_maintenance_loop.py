@@ -445,3 +445,35 @@ class AutoResolveTests(unittest.TestCase):
         self.assertEqual(result.terminal, "escalate")
         self.assertEqual(result.escalation_level, "uncertain")
         self.assertFalse(result.auto)
+
+
+class ActionableTelemetryTests(unittest.TestCase):
+    def test_operator_request_marks_telemetry_actionable(self) -> None:
+        from harness.maintenance_loop import _telemetry_has_actionable_signals
+
+        telemetry = json.loads(SAMPLE_TELEMETRY.read_text())
+        for service in telemetry["services"]:
+            service["state"] = "running"
+            service["health"] = "healthy"
+            service["restart_count"] = 0
+            service["events"] = []
+            service["stderr"] = {"new_line_count": 0, "lines": []}
+            service["stdout"] = {
+                "new_line_count": 1,
+                "lines": ["operator request: replace the logo asset"],
+            }
+        telemetry["host_events"] = []
+        telemetry["notable_processes"] = []
+        self.assertTrue(_telemetry_has_actionable_signals(telemetry))
+
+        quiet = json.loads(SAMPLE_TELEMETRY.read_text())
+        for service in quiet["services"]:
+            service["state"] = "running"
+            service["health"] = "healthy"
+            service["restart_count"] = 0
+            service["events"] = []
+            service["stderr"] = {"new_line_count": 0, "lines": []}
+            service["stdout"] = {"new_line_count": 1, "lines": ["server started"]}
+        quiet["host_events"] = []
+        quiet["notable_processes"] = []
+        self.assertFalse(_telemetry_has_actionable_signals(quiet))

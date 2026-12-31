@@ -23,6 +23,10 @@
 - 预期 `everything_ok` 的 133 条场景：v13-base 0.505 → v15 0.546。
 - 每轮主结果可由 `benchmark/run.py --trajectory-dir /tmp/traj --version v15`
   重现；轨迹不入库（`.gitignore` 的 `trajectories/*`）。
+- 跨模型小样本探针（24 条分层场景，同一 v15 harness，bwrap，temp 0 顺序）：
+  `Qwen3.5-2B-Q4_K_M` 59.17%，同子集 `Qwen3.5-0.8B-Q4_K_M` 60.00%。2B 的
+  `everything_ok` 更多（11/24 vs 8/24），但更早误报成功（ART-001/002、
+  USER-012 → 0.25）。不是全量对照。
 
 ## 已确立的结论
 
