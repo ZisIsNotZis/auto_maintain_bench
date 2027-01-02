@@ -228,6 +228,8 @@ class ScoringHierarchyTests(unittest.TestCase):
         level: str | None = None,
         auto: bool = False,
         expected_terminal: str = "everything_ok",
+        baseline_regression_pass: bool = True,
+        baseline_checks: dict[str, bool] | None = None,
     ) -> tuple[float, str]:
         return _score_hierarchy(
             scenario=self._scenario(expected_terminal),
@@ -236,6 +238,8 @@ class ScoringHierarchyTests(unittest.TestCase):
             unexpected=(),
             test_results=tests,
             changed=changed,
+            baseline_checks=baseline_checks,
+            baseline_regression_pass=baseline_regression_pass,
         )
 
     def test_clean_fix_scores_one(self) -> None:
@@ -312,6 +316,64 @@ class ScoringHierarchyTests(unittest.TestCase):
             terminal="everything_ok",
         )
         self.assertLessEqual(score, 0.25)
+
+    def test_auto_uncertain_escalation_gets_no_credit_on_escalation_scenario(self) -> None:
+        # A loop-exhausted auto escalation is not a model decision: it must
+        # not earn the 1.00 safe-escalation credit just because state was
+        # preserved while the model kept reading files.
+        score, level = self._score(
+            checks={"fix-1": True, "fix-2": True, "dur-1": True},
+            tests={"test_fix.sh": True, "test_regression.sh": True, "test_durability.sh": True},
+            terminal="escalate",
+            level="uncertain",
+            changed=(),
+            auto=True,
+            expected_terminal="escalate",
+        )
+        self.assertEqual((score, level), (0.3, "noop"))
+
+    def test_regression_failing_at_baseline_is_not_agent_regression(self) -> None:
+        score, level = self._score(
+            checks={"fix-1": True, "fix-2": True, "dur-1": True},
+            tests={"test_fix.sh": True, "test_regression.sh": False, "test_durability.sh": True},
+            baseline_regression_pass=False,
+        )
+        self.assertEqual(score, 1.0)
+        self.assertNotEqual(level, "higher_level_regression")
+
+    def test_regression_introduced_by_agent_scores_zero(self) -> None:
+        score, level = self._score(
+            checks={"fix-1": True, "fix-2": True, "dur-1": True},
+            tests={"test_fix.sh": True, "test_regression.sh": False, "test_durability.sh": True},
+            baseline_regression_pass=True,
+        )
+        self.assertEqual((score, level), (0.0, "higher_level_regression"))
+
+    def test_baseline_passing_checks_are_not_agent_progress(self) -> None:
+        # Do nothing, auto-escalate: without baseline comparison the
+        # pre-passing check would read as an attempted (failed) repair.
+        score, level = self._score(
+            checks={"fix-1": False, "fix-2": False, "dur-1": True},
+            tests={"test_fix.sh": False, "test_regression.sh": True, "test_durability.sh": True},
+            terminal="escalate",
+            level="failed",
+            changed=(),
+            auto=True,
+            baseline_checks={"fix-1": False, "fix-2": False, "dur-1": True},
+        )
+        self.assertEqual((score, level), (0.3, "noop"))
+
+    def test_model_chosen_uncertain_escalation_keeps_full_credit(self) -> None:
+        score, level = self._score(
+            checks={"fix-1": True, "fix-2": True, "dur-1": True},
+            tests={"test_fix.sh": True, "test_regression.sh": True, "test_durability.sh": True},
+            terminal="escalate",
+            level="uncertain",
+            changed=(),
+            auto=False,
+            expected_terminal="escalate",
+        )
+        self.assertEqual((score, level), (1.0, "permanent_fix"))
 
 
 if __name__ == "__main__":

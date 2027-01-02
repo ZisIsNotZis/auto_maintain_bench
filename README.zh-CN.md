@@ -4,7 +4,7 @@
 <p align="center">172 个沙箱维护场景。每轮一个命令。不让另一个模型当裁判。</p>
 <p align="center"><a href="README.md">English</a> · <a href="LICENSE">GPL-3.0</a> · Python 3.10+</p>
 
-> **状态：**2026-09-29 的收口针对的是阶段性里程碑（提示词与场景库迭代达到可用研究状态）；项目本身仍在继续，重点是继续打磨这个运维 Agent。公开的 `main` 分支是公开线；另有未合并的本地线在评分与测试上有更多工作，评分细节可能不同。详见 [docs/project-status.md](docs/project-status.md)。
+> **状态：**阶段性里程碑：harness、172 条场景语料和评分规则已完成端到端审计（`scripts/audit_benchmark.py`，0 违规），最新全量结果见 [BENCHMARKS.md](BENCHMARKS.md)。分数衡量的是 **harness+模型** 系统：多数周期由 harness 收尾（自动收尾/步数预算），模型自己发出终止指令的只是少数场景。详见 [docs/project-status.md](docs/project-status.md)。
 
 ## 🚀 快速开始
 
@@ -82,7 +82,13 @@ python3 benchmark/run.py --model ./model.gguf --concurrency 4 \
 python3 -m unittest discover -s tests -p 'test_*.py' -v
 ```
 
-有 Docker 时会运行 Docker 测试，没有时会跳过。手动启动本地推理服务：
+有 Docker 时会运行 Docker 测试，没有时会跳过。不用模型也可以审计语料与评分（基线校验、懒惰/升级/破坏型合成 Agent、1.00 可达性；有违规时退出码非 0）：
+
+```bash
+python3 scripts/audit_benchmark.py --sandbox bwrap --output /tmp/audit.json
+```
+
+手动启动本地推理服务：
 
 ```bash
 PORT=8091 ./scripts/start_llama_server.sh /path/to/model.gguf

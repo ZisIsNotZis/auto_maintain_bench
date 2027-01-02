@@ -11,6 +11,7 @@ Rows before `v13-base` were produced with the earlier prompt/harness/scoring
 
 | Version | Model | Quant | Temp | Scenarios | Score | Noop | Fix | eok |
 |---|---|---|---|---|---|---|---|---|
+| v16 | Qwen3.5-0.8B | Q4_K_M | 0.0 | 172 | 49.91% | 52 | 51 | 28 |
 | v15 | Qwen3.5-0.8B | Q4_K_M | 0.0 | 172 | 49.10% | 41 | 47 | 23 |
 | v14 | Qwen3.5-0.8B | Q4_K_M | 0.0 | 172 | 44.65% | 52 | 39 | 16 |
 | v13-base | Qwen3.5-0.8B | Q4_K_M | 0.0 | 172 | 45.09% | 40 | 40 | 18 |
@@ -36,6 +37,29 @@ Rows before `v13-base` were produced with the earlier prompt/harness/scoring
 | v8 | Qwen3.5-0.8B-UD | IQ3_XXS | 0.0 | 178 | 12.42% | 136 | 11 | 1 |
 
 ## Category Breakdowns
+
+### v16 — Qwen3.5-0.8B Q4_K_M
+
+| Category | Count | Mean | Noop | Fix | eok |
+|---|---|---|---|---|---|
+| AGENT | 7 | 49.29% | 0 | 1 | 0 |
+| ART | 12 | 50.00% | 5 | 3 | 1 |
+| CFG | 12 | 76.25% | 0 | 9 | 7 |
+| CPU | 12 | 54.17% | 4 | 4 | 3 |
+| DATA | 12 | 42.08% | 7 | 2 | 2 |
+| DISK | 12 | 49.58% | 4 | 3 | 2 |
+| GOPROXY | 1 | 25.00% | 0 | 0 | 0 |
+| HEALTH | 12 | 51.67% | 5 | 4 | 4 |
+| MEM | 12 | 27.08% | 2 | 0 | 1 |
+| MICROFLASK | 1 | 90.00% | 0 | 1 | 0 |
+| MIX | 12 | 32.50% | 4 | 0 | 0 |
+| NET | 12 | 46.67% | 7 | 3 | 1 |
+| NODEAPI | 1 | 30.00% | 1 | 0 | 0 |
+| NOOP | 6 | 91.67% | 0 | 6 | 1 |
+| PROC | 12 | 59.58% | 3 | 5 | 2 |
+| SEC | 12 | 31.25% | 4 | 1 | 0 |
+| TIME | 12 | 60.00% | 1 | 5 | 1 |
+| USER | 12 | 47.92% | 5 | 4 | 3 |
 
 ### v15 — Qwen3.5-0.8B Q4_K_M
 

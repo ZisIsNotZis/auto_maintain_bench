@@ -22,6 +22,7 @@ Trace/trajectory/log output should live under `/tmp` or `auto_maintain_bench/log
 - `brainstorm.md`, `future_trigger_engine.md` — design notes and future ideas, not current behavior.
 - The scoring model is implemented in `harness/bash_sandbox_benchmark.py` and summarized in `docs/design.md` §3.3.
 - `FAIL_PATTERNS.md` — checklist of model failure modes with fix traces.
+- `../scripts/audit_benchmark.py` — model-free corpus/scoring audit (0 violations on 172 scenarios).
 - `../benchmark/reports/cross_model_comparison.md` — dated per-scenario comparison of 0.8B and 2B quantizations.
 
 ## ADRs

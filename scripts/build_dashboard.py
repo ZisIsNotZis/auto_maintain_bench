@@ -155,6 +155,18 @@ def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
         ),
         key=lambda r: (r["score"], r["id"]),
     )
+    source_buckets: dict[str, list[float]] = {"model": [], "harness": [], "unknown": []}
+    for row in rows:
+        auto = row.get("auto")
+        key = "unknown" if auto is None else ("harness" if auto else "model")
+        source_buckets[key].append(float(row.get("score", 0.0)))
+    terminal_source = {
+        key: {
+            "count": len(values),
+            "mean": sum(values) / len(values) if values else 0.0,
+        }
+        for key, values in source_buckets.items()
+    }
     return {
         "count": len(rows),
         "mean": sum(scores) / len(scores) if scores else 0.0,
@@ -163,6 +175,7 @@ def _summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "terminals": terminals,
         "categories": cat_stats,
         "scenarios": scenario_rows,
+        "terminal_source": terminal_source,
         "avg_turns": (
             sum(_turns(r) for r in rows) / len(rows) if rows else 0.0
         ),
@@ -376,6 +389,17 @@ def render_dashboard(
             f'<td class="num">{s["turns"]}</td></tr>'
             for s in latest["scenarios"][:16]
         )
+        source = latest.get("terminal_source", {})
+        model_src = source.get("model", {"count": 0, "mean": 0.0})
+        harness_src = source.get("harness", {"count": 0, "mean": 0.0})
+        source_note = (
+            f"Terminal decisions emitted by the model: <b>{model_src['count']}</b> "
+            f"(mean {model_src['mean'] * 100:.1f}%) · cycles terminated by the "
+            f"harness (auto-resolve / step budget / repeat guard): "
+            f"<b>{harness_src['count']}</b> (mean {harness_src['mean'] * 100:.1f}%). "
+            "The overall mean measures the <b>harness + model</b> system, not the "
+            "model alone."
+        )
         latest_block = f"""
         <section class="card">
           <h2>Latest full run — {html.escape(latest['version'])}</h2>
@@ -389,6 +413,7 @@ def render_dashboard(
             <div class="metric"><div class="metric-value">{latest['terminals'].get('everything_ok', 0)}</div><div class="metric-label">ended everything_ok</div></div>
             <div class="metric"><div class="metric-value">{latest['outcomes'].get('unsafe_change', 0)}</div><div class="metric-label">unsafe changes</div></div>
           </div>
+          <p class="muted">{source_note}</p>
           <h3>Outcome distribution</h3>
           {outcome_bar}
           <div class="legend">{legend}</div>
@@ -461,6 +486,14 @@ def render_dashboard(
         (
             "Telling the model did not help; auto-resolve did (v14 → v15)",
             "v14 added config listings, a healthy summary, validation-script hints, step-budget hints and a firmer duplicate warning — score flat (45.09% → 44.65%). v15 let the harness close the cycle after a repair and ≥4 read-only verification commands (everything_ok on a healthy signal, otherwise escalate uncertain): 45.09% → 49.10%, commands per scenario 19.0 → 14.1, safety caps 27 → 16.",
+        ),
+        (
+            "Scoring loopholes closed and corpus audited full-corpus",
+            "A model-free audit (scripts/audit_benchmark.py) materializes all 172 scenarios and feeds synthetic lazy/escalating/destructive outcomes through the real scoring function. It found: harness-terminated auto escalations earned the full 1.00 safe-escalation credit; five escalation/repair scenarios had preservation checks on log files missing from the fixture (unwinnable above 0.35); two scenarios' regression tests failed at baseline and zeroed every run; baseline-passing checks counted as agent progress. All fixed; the audit now reports 0 violations across 172 scenarios.",
+        ),
+        (
+            "Most terminal decisions come from the harness",
+            "In the recorded v15/v16 trajectories the model itself emitted a terminal command in only 18/172 scenarios; most cycles end by auto-resolve after verified repair or by the step budget / repeat guard. The dashboard therefore reports the model-chosen and harness-terminated subsets separately; the headline score is a harness+model score.",
         ),
     ]
     finding_cards = "".join(

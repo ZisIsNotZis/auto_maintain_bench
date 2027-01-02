@@ -3,6 +3,68 @@
 All notable changes to the auto-maintain benchmark system. Versions are
 optimization passes — each may touch prompt, code, telemetry, or scenarios.
 
+## v16 (2026-12-31) — Full-corpus audit, scoring loopholes closed
+
+**Score:** 49.91% (+0.81pp vs v15 — within run-to-run noise) | **Model:** Qwen3.5-0.8B-Q4_K_M | **Temp:** 0.0 | **Sandbox:** bwrap | **Scenarios:** 172
+
+**What this pass is:** no prompt or harness-behaviour change was intended. It
+hardens the measuring instrument and makes the headline number honest:
+v16 = v15 model behaviour (including the operator-request actionable guard)
+under audited scoring on the fixed corpus.
+
+**Evidence:**
+- overall 49.91% (v15 49.10%; paired 21 up / 26 down); expected-`everything_ok`
+  133 mean 0.5665, expected-`escalate` 39 mean 0.2692 (v15 0.304 — auto
+  escalations no longer earn escalation credit); tiers: permanent_fix 51,
+  temporary_fix 1, find_cause 8, find_problem 44, noop 52, safety-capped 16,
+  higher_level_regression 0; `everything_ok` 28, `escalate` 144; mean 14.5
+  commands; unexpected changes 19.
+- **Terminal source:** model-emitted terminal 23/172 (mean 0.7435; 18
+  `everything_ok`, 5 `escalate`), harness-terminated 149/172 (mean 0.4614;
+  139 `escalate`, 10 `everything_ok`). Stored in trajectories (`auto`), report
+  summary and dashboard.
+- Model-free corpus/scoring audit (`scripts/audit_benchmark.py`, 172
+  scenarios, bwrap): 0 violations.
+
+**Audit findings fixed:**
+1. Escalation scoring loophole: harness auto-escalation (`auto=True`, e.g.
+   step budget exhausted) earned the full 1.00 safe-escalation credit on
+   escalate scenarios (HEALTH-010). Auto escalations now score 0.30 noop like
+   other auto-terminations.
+2. Baseline-failing regression tests zeroed whole scenarios: GOPROXY-001 and
+   NODEAPI-001 regression validators require state files the repair is meant
+   to create, so they failed on the pristine fixture and every run scored 0.00.
+   A regression failure is now attributed to the agent only if the validator
+   passed at baseline.
+3. Baseline-passing checks counted as agent progress: on 17
+   expected-`everything_ok` scenarios with partially passing baseline checks a
+   do-nothing / auto-terminated cycle scored 0.35 (`find_problem`) or 0.50
+   instead of 0.20/0.30. Only checks that newly pass count as a state change.
+4. Missing fixture files (5 scenarios): `history_preserved`,
+   `audit_log_preserved`, `stale_readings_preserved`,
+   `heartbeat_history_preserved` compared log files absent from the fixture
+   (telemetry referenced them, e.g. "history is in
+   /sandbox/var/log/exporter/history.log"), so the checks could never pass:
+   MIX-011, SEC-008, TIME-004, TIME-010 (escalate) capped at 0.35 and TIME-012
+   (everything_ok) capped at 0.25. Added the log files plus `baseline/` copies;
+   `.gitignore` now keeps scenario fixture logs tracked.
+5. `--trajectory-dir` ignored for local GGUF paths: `_parse_model_path` kept
+   the absolute directory prefix as the model name, so `trajectory_dir /
+   model_name` reset to the model's directory and trajectories landed next to
+   the model file. Model paths are reduced to the file name; test added.
+6. Determinism caveat: rerunning 5 changed scenarios sequentially at temp 0
+   reproduced 3/5 exactly and differed on 2/5 (CFG-011 1.00→0.90,
+   MICROFLASK-001 0.90→0.25). This corrects the v15 note "re-running 5
+   scenarios reproduced identical scores": sequential temp 0 is mostly but not
+   strictly reproducible here. Treat full-run differences below ~1pp as noise
+   and do not claim v16 > v15.
+
+**Files:** `harness/bash_sandbox_benchmark.py`, `benchmark/run.py`,
+`scripts/audit_benchmark.py`, `scripts/build_dashboard.py`, scenario fixtures,
+`tests/`, docs.
+
+---
+
 ## v15 (2026-12-31) — Auto-resolve + safe-escalation recipe
 
 **Score:** 49.10% (+4.01pp paired vs v13-base) | **Model:** Qwen3.5-0.8B-Q4_K_M | **Temp:** 0.0 | **Sandbox:** bwrap | **Scenarios:** 172

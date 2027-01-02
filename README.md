@@ -4,12 +4,14 @@
 <p align="center">172 sandboxed maintenance scenarios. One command per turn. No LLM judge.</p>
 <p align="center"><a href="README.zh-CN.md">简体中文</a> · <a href="LICENSE">GPL-3.0</a> · Python 3.10+</p>
 
-> **Status.** The 2026-09-29 close-out applied to a stage milestone (prompt and
-> corpus iteration reached a usable research state); the project itself
-> continues, with the focus on making the maintenance agent stronger. The
-> public `main` branch is the public line; further scoring and test work lives
-> on a separate, not-yet-merged line, so scoring details may differ.
-> Details: [docs/project-status.md](docs/project-status.md).
+> **Status.** Stage milestone: the harness, the 172-scenario corpus and the
+> scoring rules were audited end-to-end (see `scripts/audit_benchmark.py`,
+> 0 violations) and the latest full run is recorded in
+> [BENCHMARKS.md](BENCHMARKS.md). Scores measure the **harness + model**
+> system: most cycles are terminated by the harness (auto-resolve / step
+> budget), while the model itself emits a terminal command in a minority of
+> scenarios. Details and remaining gaps:
+> [docs/project-status.md](docs/project-status.md).
 
 ## 🚀 Quick start
 
@@ -87,7 +89,13 @@ No package installation is required for the native test suite:
 python3 -m unittest discover -s tests -p 'test_*.py' -v
 ```
 
-Sandbox-backed tests run when Docker or `bwrap` is available and are skipped otherwise. Regenerate the live dashboard from trajectories with:
+Sandbox-backed tests run when Docker or `bwrap` is available and are skipped otherwise. Audit the corpus and scoring without a model (baseline checks, lazy/escalating/destructive synthetic agents, reachability of 1.00; exits non-zero on any violation):
+
+```bash
+python3 scripts/audit_benchmark.py --sandbox bwrap --output /tmp/audit.json
+```
+
+Regenerate the live dashboard from trajectories with:
 
 ```bash
 python3 scripts/build_dashboard.py --trajectory-dir /tmp/traj --out docs/dashboard.html

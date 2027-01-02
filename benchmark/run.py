@@ -34,8 +34,11 @@ def _parse_model_path(model: str) -> tuple[str, str]:
     Local GGUF: 'Qwen3.5-2B-UD-Q4_K_XL.gguf' → ('Qwen3.5-2B-UD', 'Q4_K_XL')
     Remote: 'Qwen3.5-2B-UD' → ('Qwen3.5-2B-UD', 'unknown')
     """
-    # Strip .gguf extension if present (for local file paths)
-    stem = model[:-5] if model.endswith(".gguf") else model
+    # Local paths: keep only the file name so the result never contains an
+    # absolute path (which would escape --trajectory-dir when joined).
+    stem = Path(model).name
+    if stem.endswith(".gguf"):
+        stem = stem[:-5]
     parts = stem.split("-")
     if len(parts) >= 2 and ("K_" in parts[-1] or "I" in parts[-1] or "IQ" in parts[-1]):
         # Looks like a quant suffix
@@ -112,6 +115,7 @@ def _save_trajectory(
         "terminal": row["terminal"],
         "escalation_level": row.get("escalation_level"),
         "hierarchy_level": row["hierarchy_level"],
+        "auto": bool(row.get("auto", False)),
         "checks": row["checks"],
         "check_output": row["check_output"],
         "test_results": row["test_results"],
@@ -162,11 +166,12 @@ def run_scenario(
         "messages": result.messages,
         "test_results": result.test_results,
         "hierarchy_level": result.hierarchy_level,
+        "auto": result.auto,
         "elapsed_s": round(elapsed, 1),
     }
     eprint(
         f"  score={result.score:.4f} terminal={result.terminal} "
-        f"hierarchy={result.hierarchy_level} "
+        f"hierarchy={result.hierarchy_level} auto={result.auto} "
         f"checks={sum(result.checks.values())}/{len(result.checks)} "
         f"tests={sum(result.test_results.values())}/{len(result.test_results)} "
         f"unexpected={len(result.unexpected_changes)} "
@@ -381,17 +386,30 @@ def main() -> None:
                     completed += 1
                     eprint(f"  [{completed}/{total}]")
 
+    def _mean_score(subset: list[dict[str, object]]) -> float | None:
+        if not subset:
+            return None
+        return round(
+            statistics.mean(float(row["score"]) for row in subset), 4
+        )
+
+    model_rows = [row for row in rows if not row.get("auto")]
+    auto_rows = [row for row in rows if row.get("auto")]
     report = {
         "model": args.model,
         "summary": {
             "scenario_count": len(rows),
             "concurrency": args.concurrency,
             "sandbox": sandbox_template.kind,
-            "overall_score": (
-                round(statistics.mean(float(row["score"]) for row in rows), 4)
-                if rows
-                else 0.0
-            ),
+            "overall_score": _mean_score(rows) or 0.0,
+            "model_terminal": {
+                "count": len(model_rows),
+                "mean_score": _mean_score(model_rows),
+            },
+            "harness_auto": {
+                "count": len(auto_rows),
+                "mean_score": _mean_score(auto_rows),
+            },
         },
         "scenarios": rows,
     }
